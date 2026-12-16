@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+apps/api/src/generated
+apps/api/prisma/schema.prisma
+*.docx
+# Markdown documents are written by hand; Prettier would re-pad every table.
+*.md

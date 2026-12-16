@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# Generated Prisma Client (recreated by `prisma generate`)
+apps/api/src/generated/
+
+# Test and coverage output (anchored, so the coverage module folder is kept)
+/coverage/
+apps/*/coverage/
+packages/*/coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Caches
+.cache/
+.vite/
+.eslintcache
+.turbo/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+# Generated from .env by `pnpm setup:local`
+docker/seaweedfs/s3.json
+
+# Review hand-offs for the product owner (local only). Anchored, so .claude/skills/review/ is kept.
+/review/
+
+# Local Claude Code files
+CLAUDE.local.md
+.claude/settings.local.json

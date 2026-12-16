@@ -1,0 +1,28 @@
+{
+  "name": "machinecare",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "test:db": "pnpm --filter @machinecare/api test:db",
+    "setup:local": "node scripts/setup-local.mjs",
+    "check:migrations": "node scripts/check-migrations.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "check": "pnpm lint && pnpm format:check && pnpm check:migrations && pnpm check:secrets && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  }
+}

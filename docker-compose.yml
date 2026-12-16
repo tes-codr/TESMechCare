@@ -1,0 +1,60 @@
+# Local development services only. Production uses managed PostgreSQL, Redis, Amazon S3 and SES.
+# Secrets come from .env (create it with `pnpm setup:local`); Compose stops with an error that
+# names any missing variable. Every port is published on 127.0.0.1 only (D-065).
+name: machinecare
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: postgres
+      MC_OWNER_PASSWORD: ${MC_OWNER_PASSWORD:?}
+      MC_APP_PASSWORD: ${MC_APP_PASSWORD:?}
+      MC_AUTH_PASSWORD: ${MC_AUTH_PASSWORD:?}
+      MC_PLATFORM_PASSWORD: ${MC_PLATFORM_PASSWORD:?}
+      MC_DISPATCH_PASSWORD: ${MC_DISPATCH_PASSWORD:?}
+    # Host port 54320, because 5432 and nearby ports are often taken by other PostgreSQL servers.
+    ports:
+      - '127.0.0.1:54320:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./docker/postgres/roles.sql:/docker-machinecare/roles.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d machinecare']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:8.8.6-alpine
+    # Host port 63790, because 6379 is often taken by a native Redis on developer machines.
+    ports:
+      - '127.0.0.1:63790:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.58
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - '127.0.0.1:8333:8333'
+    volumes:
+      - seaweedfs-data:/data
+      # Generated from .env by `pnpm setup:local`; ignored by git.
+      - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+
+volumes:
+  postgres-data:
+  seaweedfs-data:

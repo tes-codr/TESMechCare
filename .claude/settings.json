@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm install --frozen-lockfile)",
+      "Bash(pnpm check)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm format:check)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm test)",
+      "Bash(pnpm test:db)",
+      "Bash(pnpm --filter @machinecare/api build)",
+      "Bash(pnpm --filter @machinecare/web build)",
+      "Bash(docker compose ps)",
+      "PowerShell(pnpm install --frozen-lockfile)",
+      "PowerShell(pnpm check)",
+      "PowerShell(pnpm lint)",
+      "PowerShell(pnpm format:check)",
+      "PowerShell(pnpm typecheck)",
+      "PowerShell(pnpm test)",
+      "PowerShell(pnpm test:db)",
+      "PowerShell(pnpm --filter @machinecare/api build)",
+      "PowerShell(pnpm --filter @machinecare/web build)",
+      "PowerShell(docker compose ps)"
+    ],
+    "deny": ["Read(./.env)", "Read(./.env.local)", "Read(./.env.production)"]
+  }
+}

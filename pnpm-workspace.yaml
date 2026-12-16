@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Dependencies allowed to run install scripts. @swc/core installs its native binary
+# for the official NestJS Vitest setup; Prisma downloads its schema engine for migrate.
+allowBuilds:
+  '@swc/core': true
+  '@prisma/engines': true
+  prisma: true
