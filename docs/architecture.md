@@ -516,6 +516,23 @@ Tests: first admin; later admin; self-approval refused; inactive approver refuse
 | Backups | Database PITR and daily snapshots; S3 versioning on the file bucket. Restore tested in M6 (BRD 14 RTO target 4 hours) |
 | Observability | Structured JSON logs (`nestjs-pino`) with request ID and tenant ID, no secrets or personal data in logs; health endpoints for each process; queue depth and failed-job alerts |
 | Local development | Docker Compose with PostgreSQL (127.0.0.1:54320), Redis (127.0.0.1:63790), SeaweedFS (127.0.0.1:8333) and Mailpit (127.0.0.1:1025, 8025); ClamAV from M5. Every port on 127.0.0.1 only. Secrets only in the git-ignored `.env`, created by `pnpm setup:local` (D-065) |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) on every push and pull request: Ubuntu, pinned Node and pnpm, frozen lockfile, temporary secrets from `pnpm setup:local`, PostgreSQL and Redis from the same `docker-compose.yml`, `migrate deploy`, `pnpm check`, `pnpm test:db`, then the M1-4 isolation test ten times. Read-only token, 30-minute limit, actions pinned to commit hashes. `pnpm test:db` fails, never skips, when the database is unreachable (M1-3) |
+
+### 9.1 Database bootstrap on Amazon RDS (M1-3)
+
+Locally, `docker/postgres/roles.sql` runs as the `postgres` superuser. RDS has no superuser: the master user has `rds_superuser`, `CREATEROLE` and `CREATEDB`. The migrations already run as `mc_owner`, which is not a superuser, locally and in CI, so they need nothing extra on RDS. Only the bootstrap steps below change. On RDS they are run once per environment by the master user, from a reviewed script, with passwords taken from AWS Secrets Manager and passed as psql variables (`:'name'`, D-065).
+
+| Local step (superuser) | On RDS |
+|---|---|
+| `CREATE ROLE mc_owner … mc_lookup … NOSUPERUSER NOBYPASSRLS` | Same statements as the master user (`CREATEROLE`). From PostgreSQL 16 the creator automatically holds ADMIN OPTION on each role it creates, which the next steps need. A `CREATEROLE` user cannot grant `BYPASSRLS`, and none is wanted. `mc_admin_cli` is added in M1-9 the same way |
+| `GRANT mc_lookup TO mc_owner WITH INHERIT FALSE, SET TRUE` | Same statement; allowed through the master user's ADMIN OPTION on `mc_lookup` |
+| `CREATE DATABASE machinecare OWNER mc_owner` | Before it, `GRANT mc_owner TO <master> WITH INHERIT FALSE, SET TRUE`: PostgreSQL 16+ only lets a user create a database for an owner it may `SET ROLE` to. Then `CREATE DATABASE machinecare OWNER mc_owner` (`CREATEDB`). Afterwards `REVOKE mc_owner FROM <master>`, so the master user cannot act as the owner in daily use |
+| `REVOKE ALL ON DATABASE … FROM PUBLIC`; `GRANT CONNECT … TO mc_app, mc_auth, mc_platform, mc_dispatch` | Run as `mc_owner`, the database owner, not the master user |
+| Migration section 0: `CREATE EXTENSION citext`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`, `CREATE SCHEMA app` | No change. `citext` is a trusted extension and allowed on RDS, so the database owner may create it. `public` belongs to `pg_database_owner`, which is `mc_owner` |
+| `machinecare_test` and `machinecare_shadow` | **Not created on RDS.** Test and shadow databases exist only locally and in CI. No production role gets `CREATEDB` |
+| Passwords from `.env` | AWS Secrets Manager, one secret per role. The application connects with TLS (`sslmode=verify-full`, RDS CA bundle), and `rds.force_ssl = 1` |
+
+The master user is used only for this bootstrap and for break-glass work. It is never an application connection, and its use is recorded. Before the first deployment (open question T3), run this list on a staging RDS instance and confirm that its role attributes, memberships and grants match what `privileges.db.test.ts` checks locally. The database tests themselves never connect to RDS (the test guard allows only local `machinecare_test`).
 
 ---
 

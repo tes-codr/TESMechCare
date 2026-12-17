@@ -1,0 +1,77 @@
+# M1-3: the same checks as a developer machine, on Linux, from a clean checkout.
+# Secrets are made fresh for each run by `pnpm setup:local` and never printed (D-065).
+# PostgreSQL and Redis come from the same docker-compose.yml used locally.
+# Actions are pinned to full commit hashes; the tag each hash was taken from is in the comment.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.14.0
+
+      - name: Set up pnpm (version from packageManager)
+        run: |
+          corepack enable
+          test "$(pnpm --version)" = "12.29.0"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create temporary local secrets
+        # Writes .env and docker/seaweedfs/s3.json with random values; prints names only.
+        run: pnpm setup:local
+
+      - name: Start PostgreSQL and Redis
+        # Healthy only after the roles bootstrap has created machinecare_test and machinecare_shadow.
+        run: docker compose up -d --wait postgres redis
+
+      - name: Apply migrations
+        run: |
+          pnpm --filter @machinecare/api migrate:deploy
+          pnpm --filter @machinecare/api migrate:deploy:test
+
+      - name: Check that schema.prisma matches the migrations
+        run: pnpm --filter @machinecare/api migrate:diff
+
+      - name: pnpm check
+        run: pnpm check
+
+      - name: pnpm test:db
+        run: pnpm test:db
+
+      - name: Parallel-request isolation, ten runs (M1-4)
+        working-directory: apps/api
+        run: |
+          for run in $(seq 1 10); do
+            echo "M1-4 run $run of 10"
+            pnpm exec vitest run --config vitest.db.config.ts src/common/db/parallel-isolation.db.test.ts
+          done
+
+      - name: Container status on failure
+        # Status only: container logs could include SQL from the roles bootstrap.
+        if: failure()
+        run: docker compose ps --all

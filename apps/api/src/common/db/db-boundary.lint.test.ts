@@ -39,6 +39,43 @@ describe('database boundary lint rule', () => {
   });
 });
 
+// M1-3: tests are never skipped or focused, so a skipped security or database test cannot pass CI.
+describe('test skip ban', () => {
+  const skipErrors = (code: string, file: string) =>
+    ruleErrors(
+      'no-restricted-syntax',
+      `declare const it: any, describe: any, ctx: any;\n${code}\nexport {};\n`,
+      file,
+    );
+
+  it.each([
+    "it.skip('x', () => {});",
+    "it.only('x', () => {});",
+    "it.todo('x');",
+    "describe.skip('x', () => {});",
+    "it.skipIf(true)('x', () => {});",
+    "describe.runIf(false)('x', () => {});",
+    'ctx.skip();',
+  ])('fails in test files: %s', async (code) => {
+    for (const file of [
+      'apps/api/src/common/db/probe.db.test.ts',
+      'apps/api/src/modules/platform/probe.test.ts',
+      'apps/web/src/probe.test.tsx',
+    ]) {
+      expect(await skipErrors(code, file)).toHaveLength(1);
+    }
+  });
+
+  it('allows ordinary tests', async () => {
+    expect(
+      await skipErrors(
+        "describe('x', () => { it('y', () => {}); });",
+        'apps/api/src/common/db/probe.db.test.ts',
+      ),
+    ).toEqual([]);
+  });
+});
+
 // D-066: memberships and audit_log rows are inserted only with insertMembership() and
 // insertAuditEntry(), because Prisma would send columns no application role may set.
 describe('Prisma insert ban on memberships and audit_log', () => {
@@ -71,6 +108,15 @@ describe('Prisma insert ban on memberships and audit_log', () => {
     'tx.membership_roles.create({ data: {} });',
   ])('allows other calls outside src/common/db: %s', async (code) => {
     expect(await banned(code)).toEqual([]);
+  });
+
+  it('still applies in test files outside src/common/db', async () => {
+    expect(
+      await banned(
+        'tx.memberships.create({ data: {} });',
+        'apps/api/src/modules/platform/probe.test.ts',
+      ),
+    ).toHaveLength(1);
   });
 
   it('allows the calls inside src/common/db', async () => {

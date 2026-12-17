@@ -22,11 +22,20 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
       - ./docker/postgres/roles.sql:/docker-machinecare/roles.sql:ro
+    # Healthy only when init has finished: the image's temporary init server has no TCP
+    # listener, so this connects over TCP to machinecare_test and checks for machinecare_shadow,
+    # the last database roles.sql creates. No password: the image trusts 127.0.0.1 inside the
+    # container only; connections through the published port still need one (scram-sha-256).
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres -d machinecare']
-      interval: 5s
+      test:
+        - CMD-SHELL
+        - >-
+          psql --no-psqlrc -w -h 127.0.0.1 -U postgres -d machinecare_test
+          -tAc "SELECT 1 FROM pg_database WHERE datname = 'machinecare_shadow'" | grep -qx 1
+      interval: 2s
       timeout: 5s
-      retries: 20
+      retries: 60
+      start_period: 60s
 
   redis:
     image: redis:8.8.6-alpine

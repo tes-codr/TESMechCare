@@ -2,6 +2,27 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// Prisma sends schema defaults itself, including memberships.status and audit_log.at, which no
+// application role may set (D-066). Use insertMembership() and insertAuditEntry() from
+// src/common/db/inserts.ts. .name matches tx.memberships.create, .value tx['memberships'].
+const prismaInsertBan = ['name', 'value'].flatMap((method) =>
+  ['name', 'value'].map((model) => ({
+    selector: `MemberExpression[property.${method}=/^(create|createMany|createManyAndReturn|upsert)$/][object.property.${model}=/^(memberships|audit_log)$/]`,
+    message:
+      'Insert memberships and audit_log rows with insertMembership() or insertAuditEntry() from src/common/db (D-066).',
+  })),
+);
+
+// Tests are never skipped or focused (M1-3): a skipped security or database test would pass CI.
+const testSkipBan = [
+  {
+    selector: 'MemberExpression[property.name=/^(skip|only|todo|skipIf|runIf)$/]',
+    message: 'Tests are never skipped or focused (M1-3). Fix or remove the test instead.',
+  },
+];
+
+// In flat config a later no-restricted-syntax replaces an earlier one, so files that need both
+// bans get both lists in one block (the last block below).
 export default tseslint.config(
   {
     ignores: [
@@ -52,21 +73,17 @@ export default tseslint.config(
           ],
         },
       ],
-      // Prisma sends schema defaults itself, including memberships.status and audit_log.at,
-      // which no application role may set (D-066). Use insertMembership() and
-      // insertAuditEntry() from src/common/db/inserts.ts.
-      'no-restricted-syntax': [
-        'error',
-        // .name matches tx.memberships.create, .value matches tx['memberships']['create'].
-        ...['name', 'value'].flatMap((method) =>
-          ['name', 'value'].map((model) => ({
-            selector: `MemberExpression[property.${method}=/^(create|createMany|createManyAndReturn|upsert)$/][object.property.${model}=/^(memberships|audit_log)$/]`,
-            message:
-              'Insert memberships and audit_log rows with insertMembership() or insertAuditEntry() from src/common/db (D-066).',
-          })),
-        ),
-      ],
+      'no-restricted-syntax': ['error', ...prismaInsertBan],
     },
+  },
+  {
+    files: ['**/*.test.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...testSkipBan] },
+  },
+  {
+    files: ['apps/api/src/**/*.test.ts'],
+    ignores: ['apps/api/src/common/db/**'],
+    rules: { 'no-restricted-syntax': ['error', ...prismaInsertBan, ...testSkipBan] },
   },
   {
     files: ['apps/web/**/*.{ts,tsx}'],
