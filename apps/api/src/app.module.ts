@@ -1,13 +1,21 @@
-import { Module } from '@nestjs/common';
+import { type DynamicModule, Module } from '@nestjs/common';
 import { AuditModule } from './common/audit/audit.module.js';
+import { AuthModule } from './common/auth/auth.module.js';
+import type { AuthServiceOptions } from './common/auth/auth.service.js';
 import { HealthController } from './common/health/health.controller.js';
 import { HealthService } from './common/health/health.service.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
 import { SettingsModule } from './common/settings/settings.module.js';
 
-@Module({
-  imports: [AuditModule, SettingsModule, IdempotencyModule],
-  controllers: [HealthController],
-  providers: [HealthService],
-})
-export class AppModule {}
+@Module({})
+export class AppModule {
+  /** Database clients, Redis and settings come from the caller: main.ts or a test. */
+  static register(options: AuthServiceOptions): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [AuditModule, SettingsModule, IdempotencyModule, AuthModule.register(options)],
+      controllers: [HealthController],
+      providers: [HealthService],
+    };
+  }
+}

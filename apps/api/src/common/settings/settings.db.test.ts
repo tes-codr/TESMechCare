@@ -145,6 +145,12 @@ describe('platform settings (M1-5 c)', () => {
       passwordResetLinkMinutes: 30,
       adminSetupLinkMinutes: 30,
       reauthenticationMinutes: 5,
+      signInLimits: {
+        accountFailures: 5,
+        ipAttempts: 30,
+        windowMinutes: 15,
+        lockMinutes: [5, 10, 15],
+      },
     });
     expect(platformVersionAtStart).toBeGreaterThan(0);
   });

@@ -8,6 +8,7 @@
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "start:worker": "node dist/worker.js",
+    "start:local": "node --env-file-if-exists=../../.env dist/main.js",
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "vitest run",
     "test:db": "prisma generate && vitest run --config vitest.db.config.ts",
@@ -28,6 +29,7 @@
     "ioredis": "6.2.0",
     "nodemailer": "10.6.7",
     "pg": "8.23.1",
+    "rate-limiter-flexible": "11.8.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "zod": "4.6.7"

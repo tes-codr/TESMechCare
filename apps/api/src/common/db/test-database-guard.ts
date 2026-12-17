@@ -29,17 +29,25 @@ export function assertShadowDatabaseUrl(url: string, env: NodeJS.ProcessEnv = pr
 }
 
 /**
- * The local seed (M1-5 e) may only write to the local development database or a test
- * database, on a local host and port; never the shadow database or anything else.
+ * The local seed (M1-5 e) and a locally run API (M1-6) may only use the local development
+ * database or a test database, on a local host and port; never the shadow database.
  */
-export function assertSeedDatabaseUrl(url: string, env: NodeJS.ProcessEnv = process.env): void {
+export function assertLocalDatabaseUrl(
+  url: string,
+  action: string,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
   const { parsed, database } = parse(url);
   if (database !== 'machinecare' && !TEST_DATABASE_NAME.test(database)) {
     throw new Error(
-      `Refusing to seed database "${database}": only machinecare and machinecare_test databases are allowed`,
+      `Refusing to ${action} database "${database}": only machinecare and machinecare_test databases are allowed`,
     );
   }
-  assertLocal(parsed, env, 'seed');
+  assertLocal(parsed, env, action);
+}
+
+export function assertSeedDatabaseUrl(url: string, env: NodeJS.ProcessEnv = process.env): void {
+  assertLocalDatabaseUrl(url, 'seed', env);
 }
 
 function parse(url: string): { parsed: URL; database: string } {

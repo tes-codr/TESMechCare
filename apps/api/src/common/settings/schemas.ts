@@ -58,6 +58,19 @@ export const platformSettingsSchema = z.object({
     .max(24 * 60)
     .default(30),
   reauthenticationMinutes: z.int().min(1).max(60).default(5),
+  /**
+   * Sign-in and re-authentication limits (architecture 8.2; values to confirm). Failures per
+   * account and attempts per IP address within the window; each further lock in a day lasts
+   * longer, but never more than 15 minutes, so nobody can lock someone else out for long.
+   */
+  signInLimits: z
+    .object({
+      accountFailures: z.int().min(3).max(20),
+      ipAttempts: z.int().min(10).max(1_000),
+      windowMinutes: z.int().min(1).max(60),
+      lockMinutes: z.array(z.int().min(1).max(15)).min(1).max(5),
+    })
+    .default({ accountFailures: 5, ipAttempts: 30, windowMinutes: 15, lockMinutes: [5, 10, 15] }),
 });
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
 export const platformSettingsPatchSchema = platformSettingsSchema.partial().strict();
