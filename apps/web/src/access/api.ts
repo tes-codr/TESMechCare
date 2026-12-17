@@ -66,6 +66,21 @@ export function describeError(error: unknown): string {
       return 'This invitation is for a different email address. Sign out, then sign in with that address.';
     case 'EMAIL_IN_USE_IN_TENANT':
       return 'This email is already used in your company.';
+    case 'VERSION_CONFLICT':
+      return 'Someone else saved changes here while you were editing. Reload to see them, then make your change again.';
+    case 'VALIDATION_FAILED':
+      return 'Some values are not allowed. Check the highlighted fields.';
+    case 'MODULE_NOT_ENTITLED':
+      return 'Your organisation does not have this module turned on. Contact TES to turn it on.';
+    case 'PERMISSION_DENIED':
+      return 'You do not have permission to do this.';
+    case 'NOT_FOUND':
+      return 'This item was not found. It may have been removed.';
+    case 'TENANT_NOT_CHOSEN':
+      return 'Choose an organisation first. If it is no longer listed, it may have been suspended.';
+    case 'CONFLICT':
+      // Conflict messages from the API are written for people and name what to do.
+      return error.message;
     case 'UNAUTHENTICATED':
       return 'Your session has ended. Sign in again.';
     case 'ORIGIN_NOT_ALLOWED':

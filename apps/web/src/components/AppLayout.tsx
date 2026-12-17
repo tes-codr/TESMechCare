@@ -1,4 +1,4 @@
-import { AppShell, Burger, Group, NavLink, Text, VisuallyHidden } from '@mantine/core';
+import { AppShell, Box, Burger, Group, NavLink, Text, VisuallyHidden } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import type { ReactNode } from 'react';
 
@@ -47,14 +47,15 @@ export function AppLayout({ tenantName, navItems, headerActions, children }: App
             />
             <Text fw={700}>MachineCare</Text>
           </Group>
-          <Group gap="sm" wrap="nowrap">
+          {/* The tenant name shrinks and truncates, so the actions always fit on a phone. */}
+          <Group gap="sm" wrap="nowrap" miw={0} justify="flex-end" style={{ flex: 1 }}>
             {tenantName !== undefined && (
-              <Text size="sm" c="dimmed" truncate>
+              <Text size="sm" c="dimmed" truncate miw={0}>
                 <VisuallyHidden>Organisation: </VisuallyHidden>
                 {tenantName}
               </Text>
             )}
-            {headerActions}
+            <Box style={{ flexShrink: 0 }}>{headerActions}</Box>
           </Group>
         </Group>
       </AppShell.Header>

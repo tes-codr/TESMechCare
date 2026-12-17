@@ -1,93 +1,41 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { type Page, expect, request, test } from '@playwright/test';
+import { expect, request, test } from '@playwright/test';
 import { seedPassword, typeSecret } from './secrets.js';
+import {
+  API_DIR,
+  ORIGIN,
+  endSessions,
+  linkFromMailpit,
+  phoneScreenshot,
+  startWorker,
+  testEnv,
+} from './support.js';
 
 // M1-8 journey through Mailpit: a tenant admin invites a new person; the person opens the
 // email link, sets a name and password and signs in; then forgets the password, opens the
 // reset email and chooses a new one. The real worker sends the emails. Phone screenshots of
 // the three new screens are taken with empty fields.
 
-const ORIGIN = 'http://localhost:5173';
-const MAILPIT = 'http://127.0.0.1:8025/api/v1';
-const API_DIR = resolve(import.meta.dirname, '../../api');
-const SCREENS = resolve(import.meta.dirname, '../test-results/screens');
 const ADMIN = 'admin@acme.seed.test';
-const PHONE = { width: 390, height: 844 };
 
 let worker: ChildProcess | undefined;
 const invitee = `playwright-${randomUUID()}@example.test`;
 const firstPassword = `first ${randomBytes(6).toString('hex')} words`;
 const secondPassword = `second ${randomBytes(6).toString('hex')} words`;
 
-const testEnv = { ...process.env, APP_ENV: 'test', LOCAL_DATABASE: 'machinecare_test' };
-
 test.beforeAll(async () => {
-  worker = spawn(process.execPath, ['--env-file-if-exists=../../.env', 'dist/worker.js'], {
-    cwd: API_DIR,
-    env: testEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  await new Promise<void>((resolveStarted, reject) => {
-    const timer = setTimeout(() => reject(new Error('worker did not start')), 30_000);
-    worker?.stdout?.on('data', (chunk: Buffer) => {
-      if (chunk.toString().includes('auth-email worker started')) {
-        clearTimeout(timer);
-        resolveStarted();
-      }
-    });
-    worker?.on('exit', (code) => reject(new Error(`worker exited with ${code}`)));
-  });
+  worker = await startWorker();
 });
 
 test.afterAll(async () => {
   worker?.kill('SIGTERM');
   // End every session the journey made.
-  const cleanup = await request.newContext({
-    baseURL: ORIGIN,
-    extraHTTPHeaders: { origin: ORIGIN },
-  });
-  for (const [email, password] of [
+  await endSessions([
     [invitee, secondPassword],
     [ADMIN, seedPassword('SEED_USER_PASSWORD')],
-  ] as const) {
-    const signedIn = await cleanup.post('/api/v1/auth/sign-in', { data: { email, password } });
-    if (signedIn.status() !== 200) continue;
-    const sessions = (await (await cleanup.get('/api/v1/auth/sessions')).json()) as {
-      id: string;
-      current: boolean;
-    }[];
-    for (const s of sessions.filter((x) => !x.current))
-      await cleanup.delete(`/api/v1/auth/sessions/${s.id}`);
-    await cleanup.post('/api/v1/auth/sign-out');
-  }
-  await cleanup.dispose();
+  ]);
 });
-
-/** The link in the newest email of this subject to this address, waiting for the worker. */
-async function linkFromMailpit(to: string, path: string, after = 0): Promise<string> {
-  for (let i = 0; i < 60; i++) {
-    const search = await fetch(`${MAILPIT}/search?query=${encodeURIComponent(`to:"${to}"`)}`);
-    const found = (await search.json()) as { messages: { ID: string }[] };
-    if (found.messages.length > after) {
-      const message = (await (
-        await fetch(`${MAILPIT}/message/${found.messages[0]?.ID}`)
-      ).json()) as { Text: string };
-      const link = new RegExp(`${ORIGIN}${path}#token=[A-Za-z0-9_%-]+`).exec(message.Text)?.[0];
-      if (link) return link;
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`No ${path} email for the invitee`);
-}
-
-async function phoneScreenshot(page: Page, name: string): Promise<void> {
-  mkdirSync(SCREENS, { recursive: true });
-  await page.setViewportSize(PHONE);
-  await page.screenshot({ path: `${SCREENS}/${name}-phone.png`, fullPage: true });
-}
 
 test('invite a new person, who joins, signs in, resets the password and signs in again', async ({
   page,

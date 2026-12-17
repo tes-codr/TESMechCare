@@ -10,9 +10,18 @@ import { SignInPage } from './access/SignInPage';
 import { api } from './access/api';
 import { RequireSession, homeFor, useSession } from './access/session';
 import { AppLayout, BodyText, Button, PageHeader } from './components';
+import { CompanyProfilePage } from './organisation/CompanyProfilePage';
+import { ModulesPage } from './organisation/ModulesPage';
+import { OrganisationSettingsPage } from './organisation/OrganisationSettingsPage';
+import { CreateTenantPage } from './platform/CreateTenantPage';
+import { PlatformSettingsPage } from './platform/PlatformSettingsPage';
+import { TenantDetailPage } from './platform/TenantDetailPage';
+import { TenantsPage } from './platform/TenantsPage';
 
-// Screens for M1-6: Sign in, Choose organisation, My account, and a placeholder home until the
-// first area screens arrive. Menus come from /auth/me; the API still checks every request.
+// Screens for M1-6 (Sign in, Choose organisation, My account) and M1-10 (TES admin: Tenants,
+// Create tenant, a tenant's status, modules and first administrator, Platform settings; tenant
+// admin: Company profile, Organisation settings, Modules). Menus come from /auth/me and only
+// decide what is shown; the API checks every request.
 
 function SignedInLayout({ children }: { children: ReactNode }) {
   const { me } = useSession();
@@ -25,13 +34,41 @@ function SignedInLayout({ children }: { children: ReactNode }) {
   ) {
     return <Navigate to={homeFor(me)} replace />;
   }
-  const items = [
-    { label: 'Home', href: '/' },
-    { label: 'My account', href: '/account' },
-    ...(me.memberships.length > 1
-      ? [{ label: 'Switch organisation', href: '/choose-organisation' }]
-      : []),
-  ].map((item) => ({ ...item, active: item.href === location.pathname }));
+  if (me.session.kind === 'platform' && location.pathname === '/') {
+    return <Navigate to="/platform/tenants" replace />;
+  }
+  const can = (permission: string) => me.permissions.includes(permission);
+  const items = (
+    me.session.kind === 'platform'
+      ? [
+          { label: 'Tenants', href: '/platform/tenants' },
+          { label: 'Create tenant', href: '/platform/tenants/new' },
+          { label: 'Platform settings', href: '/platform/settings' },
+          { label: 'My account', href: '/account' },
+        ]
+      : [
+          { label: 'Home', href: '/' },
+          ...(can('tenant.profile.view')
+            ? [{ label: 'Company profile', href: '/organisation/profile' }]
+            : []),
+          ...(can('tenant.settings.view')
+            ? [{ label: 'Organisation settings', href: '/organisation/settings' }]
+            : []),
+          ...(can('tenant.modules.view')
+            ? [{ label: 'Modules', href: '/organisation/modules' }]
+            : []),
+          { label: 'My account', href: '/account' },
+          ...(me.memberships.length > 1
+            ? [{ label: 'Switch organisation', href: '/choose-organisation' }]
+            : []),
+        ]
+  ).map((item) => ({
+    ...item,
+    active:
+      item.href === location.pathname ||
+      (item.href === '/platform/tenants' &&
+        /^\/platform\/tenants\/[0-9a-f-]{36}$/.test(location.pathname)),
+  }));
   async function signOut() {
     await api('POST', '/auth/sign-out').catch(() => undefined);
     void navigate('/sign-in', { replace: true });
@@ -57,11 +94,7 @@ function HomePage() {
     <Stack gap="md">
       <PageHeader
         title={`Welcome, ${me.user.name}`}
-        description={
-          me.session.kind === 'platform'
-            ? 'TES admin area. Tenant management arrives in M1-10.'
-            : `You are working in ${me.session.tenant?.name ?? 'your organisation'}.`
-        }
+        description={`You are working in ${me.session.tenant?.name ?? 'your organisation'}.`}
       />
       <BodyText dimmed>Your work queues arrive with the next milestones.</BodyText>
     </Stack>
@@ -72,6 +105,21 @@ const signedIn = (page: ReactNode, withLayout = true) => (
   <RequireSession>{withLayout ? <SignedInLayout>{page}</SignedInLayout> : page}</RequireSession>
 );
 
+/** TES admin screens; a tenant session goes home (the API refuses it anyway). */
+function PlatformOnly({ children }: { children: ReactNode }) {
+  const { me } = useSession();
+  return me.session.kind === 'platform' ? children : <Navigate to="/" replace />;
+}
+
+/** Tenant screens; a TES admin session has no organisation. */
+function TenantOnly({ children }: { children: ReactNode }) {
+  const { me } = useSession();
+  return me.session.kind === 'tenant' ? children : <Navigate to="/" replace />;
+}
+
+const platform = (page: ReactNode) => signedIn(<PlatformOnly>{page}</PlatformOnly>);
+const tenant = (page: ReactNode) => signedIn(<TenantOnly>{page}</TenantOnly>);
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -81,6 +129,13 @@ export function AppRoutes() {
       <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
       <Route path="/choose-organisation" element={signedIn(<ChooseOrganisationPage />, false)} />
       <Route path="/account" element={signedIn(<AccountPage />)} />
+      <Route path="/platform/tenants" element={platform(<TenantsPage />)} />
+      <Route path="/platform/tenants/new" element={platform(<CreateTenantPage />)} />
+      <Route path="/platform/tenants/:id" element={platform(<TenantDetailPage />)} />
+      <Route path="/platform/settings" element={platform(<PlatformSettingsPage />)} />
+      <Route path="/organisation/profile" element={tenant(<CompanyProfilePage />)} />
+      <Route path="/organisation/settings" element={tenant(<OrganisationSettingsPage />)} />
+      <Route path="/organisation/modules" element={tenant(<ModulesPage />)} />
       <Route path="/" element={signedIn(<HomePage />)} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
