@@ -1,6 +1,6 @@
 # M1-8: invitations, password resets and email change — plan for approval
 
-Status: **proposed, not built, no migration run.** Based on the M1-8 rules of 17-Dec-2026, D-012, D-038, D-049, D-062, D-064, D-069, D-070 and architecture 3.2, 3.11, 3.12, 5 and 8.2. MFA parts of M1-8 moved to M1-7 in M6 (D-071).
+Status: **approved with changes and built for invitations and password reset (D-072, 17-Dec-2026).** Sections 3.3 (email change), 3.4 (emergency key rotation) and 3.5 (outbox clean-up), and the email-change and outbox parts of the SQL below, are **not started**: they moved to M1-8b in M6, after M1-9. The approved migration is `apps/api/prisma/migrations/20261217130000_m1_8_invitations_resets/migration.sql`; it differs from the SQL below as D-072 (C) says (`usable` also needs an active tenant and an invited membership; `memberships.contact_phone`, clean emails and one membership per email per tenant). Based on the M1-8 rules of 17-Dec-2026, D-012, D-038, D-049, D-062, D-064, D-069, D-070 and architecture 3.2, 3.11, 3.12, 5 and 8.2. MFA parts of M1-8 moved to M1-7 in M6 (D-071).
 
 ## 1. Common rules
 
