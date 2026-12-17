@@ -9,11 +9,11 @@ M0 done (OD-13 to OD-19 closed, scope approved, T1 and T2 answered). M1-5, M1-6 
 |---|---|---|
 | M0 Design | Schema, API, key screens, pilot data sample | OD-13 to OD-19 closed and Version 1 scope approved **Done 17-Dec-2026.** |
 | M1 Platform | Sign-in, sessions, tenants, roles, memberships, distributors, module on/off, audit, idempotency keys (MFA and the TES admin command moved to M6, D-071) | Tenant isolation and distributor scope proven on M1 tables, including parallel requests through the connection pool; entitlement error proven on a test endpoint; all agreed session, re-authentication and rate-limit tests pass; invitation and reset emails work |
-| M2 Machine passport | Customers, sites, machines, documents, QR, import batches, timeline, manual readings | AC-001 passes in full; AC-016 passes for customers and machines; uploads and downloads tested against real S3; the pilot machine list, with customer names, contacts and serial numbers replaced, imported and searchable by QR (the real list is imported in M6, after MFA is enforced) |
+| M2 Machine passport | Customers, sites, machines, documents, QR, import batches, timeline, manual readings; **first on-premises staging deployment** (D-074), with T5 (how staging gets its first users) | AC-001 passes in full; AC-016 passes for customers and machines; uploads and downloads tested on the on-premises staging server over HTTPS, from a phone on mobile internet; the pilot machine list, with customer names, contacts and serial numbers replaced, imported and searchable by QR (the real list is imported in M6, after MFA is enforced) |
 | M3 Installation and coverage | Installation, commissioning, warranty, AMC, coverage check, skills; base work orders, visits, checklists, acknowledgements and PDF generation | AC-017 passes; AC-011 passes on real modules; coverage check and AMC visit ledger pass their own tests |
 | M4 Service | Tickets, SLA, estimates, parts used, service report, notifications; ticket foreign keys on work orders | AC-004, AC-008, AC-009, AC-019, AC-021, AC-022 and AC-023 pass; AC-016 passes for service work |
 | M5 Maintenance and portal | Maintenance plans, customer portal, dashboards, malware scanning (in the order below), customer photos | AC-002, AC-005, AC-018 pass; customer can raise and track a request; a customer can raise a request with a photo; a test malware file is blocked; each step of the M5 file order has a passing test |
-| M6 Pilot release | First MFA and recovery (M1-7), then the TES admin command (M1-9) (D-071); security test, backup restore, usability tests, training | **MFA is enforced for TES and tenant admins, and the TES admin command works, before any production use or real customer data (D-071);** the real pilot machine list is imported only after that; security, backup restore and usability tests pass; the V1 parts of BRD 22.7, 22.9 and 23.9 pass; at least two active TES admins exist; pilot customer signs off |
+| M6 Pilot release | First MFA and recovery (M1-7), then the TES admin command (M1-9) (D-071); security test, backup restore, usability tests, training | **MFA is enforced for TES and tenant admins, and the TES admin command works, before any production use or real customer data (D-071);** the real pilot machine list is imported only after that; security and usability tests pass; a full restore on a different machine within 4 hours (D-074); the V1 parts of BRD 22.7, 22.9 and 23.9 pass; at least two active TES admins exist; pilot customer signs off |
 
 ### M5 file order (D-031)
 1. Turn on the scanner for new uploads.
@@ -77,9 +77,15 @@ Built first in M6, in this order (M1-7, M1-9, M1-8b), before any production use 
 |---|---|---|
 | T1 | Answered 17-Dec-2026 (D-072): a team of 3 to 4 | — |
 | T2 | Answered 17-Dec-2026 (D-072): as early as possible, no fixed date yet | — |
-| T3 | Approve hosting: AWS Mumbai region, managed PostgreSQL, S3 and Amazon SES? | M1 deployment |
-| T4 | Decided: PostgreSQL 18 (D-055). Still to do: confirm the exact RDS version at deployment | Deployment |
-| T5 | How does staging get its first users? Staging holds demo data only (D-071); the seed refuses to run there, and the TES admin command (M1-9) arrives only in M6. Decide before the first staging deployment. Preferred: a staging-only command that creates demo tenants and users (never real customer data); the alternative is building M1-9 before then | First staging deployment |
+| T3 | Replaced 17-Dec-2026 by T6 to T11: hosting is on premises, not AWS (D-074) | — |
+| T4 | Replaced 17-Dec-2026 by T6 to T11 (D-074). PostgreSQL 18 stays (D-055), self-managed | — |
+| T5 | How does staging get its first users? Staging holds demo data only (D-071); the seed refuses to run there, and the TES admin command (M1-9) arrives only in M6. Decide with the first staging deployment in M2 (D-074). Preferred: a staging-only command that creates demo tenants and users (never real customer data); the alternative is building M1-9 before then | First staging deployment |
+| T6 | Who owns the server? (Assumed: TES, one Linux server for all tenants, D-074) | First staging deployment (M2) |
+| T7 | Which operating system, and which hardware (CPU, memory, disks, UPS)? | First staging deployment (M2) |
+| T8 | Public address and domain, including the host name for signed file links | First staging deployment (M2) |
+| T9 | Which SMTP server sends MachineCare email, and its sending domain (SPF, DKIM)? | First staging deployment (M2) |
+| T10 | Where is the second backup location? | M6 restore test |
+| T11 | Who maintains the server: updates, backups, alerts, certificates? | First staging deployment (M2) |
 
 ### From the pilot customer
 | # | Question | Blocks |

@@ -930,7 +930,7 @@ Regulatory obligations, including applicable Indian privacy, GST, e-invoicing an
 | Time-series | TimescaleDB or an equivalent supported time-series design |
 | Cache / queues | Redis initially; additional event infrastructure as scale requires  |
 | IoT messaging | EMQX MQTT or equivalent |
-| Object storage | S3-compatible storage; for on-premise, product to be selected |
+| Object storage | S3-compatible storage; Version 1 on premises uses SeaweedFS (pinned) through standard S3 calls (D-074) |
 | API | REST + OpenAPI; webhooks and event contracts |
 | Deployment | Docker-based deployment; orchestration selected by deployment scale |
 | Monitoring | Prometheus, Grafana and centralised logging |
@@ -1488,7 +1488,7 @@ Coverage evaluation (9.3) in Version 1 returns warranty, AMC, chargeable or pend
 |---|---|---|
 | M0 Design | Schema, API contracts, key screens, pilot data sample | OD-13 to OD-19 closed and the Version 1 scope approved |
 | M1 Platform | Sign-in, tenants, roles, distributor access, module on/off, audit | Tenant isolation and distributor scope proven on M1 tables, including parallel requests through the connection pool; entitlement error proven on a test endpoint; all agreed session, MFA, re-authentication and rate-limit tests pass; invitation and reset emails work |
-| M2 Machine passport | Customers, sites, machines, documents, QR, import, timeline, manual readings | AC-001 passes in full; AC-016 passes for customers and machines; uploads and downloads tested against real S3; pilot customer's real machine list is imported and searchable by QR |
+| M2 Machine passport | Customers, sites, machines, documents, QR, import, timeline, manual readings | AC-001 passes in full; AC-016 passes for customers and machines; uploads and downloads tested on the on-premises staging server over HTTPS, from a phone on mobile internet; pilot customer's real machine list is imported and searchable by QR |
 | M3 Installation and coverage | Installation, commissioning, warranty, AMC, coverage check; base work orders, visits, checklists, acknowledgements and PDF generation | AC-017 passes; AC-011 passes on real modules; coverage check and AMC visit ledger pass their own tests |
 | M4 Service | Tickets, SLA, estimates, parts used, service report, notifications | AC-004, AC-008, AC-009, AC-019, AC-021, AC-022 and AC-023 pass; AC-016 passes for service work |
 | M5 Maintenance and portal | Maintenance plans, customer portal, dashboards, malware scanning, customer photos | AC-002, AC-005 and AC-018 pass; customer can raise and track a request, including with a photo; a test malware file is blocked; each step of the M5 file order has a passing test |

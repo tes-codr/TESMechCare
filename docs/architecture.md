@@ -20,7 +20,7 @@ Worker process  ─────────────────────�
         │                                    │  renewals, transfers, imports, file scan and photo conversion
 PDF worker process (headless Chrome) ────────┘  BullMQ queue `pdf`, limited concurrency
         ▼
-S3 storage (Amazon S3; SeaweedFS locally) · Email (Amazon SES; Mailpit locally) · ClamAV (from M5)
+S3 storage (SeaweedFS, pinned, locally and on the server; D-074) · Email (an SMTP server set in the environment; Mailpit locally) · ClamAV (from M5)
 ```
 
 - One codebase (`apps/api`) with three entry points: API, worker, PDF worker. Jobs never slow down requests; headless Chrome never runs in the API process.
@@ -94,7 +94,7 @@ Only `mc_auth` can access the identity tables (D-048). `mc_app` has no grant on 
 | Table | Key columns | Access |
 |---|---|---|
 | `users` | email (citext, unique, CHECK lower-case: the shared `normaliseEmail` trims and lower-cases before every save and lookup, D-064), name, status | `mc_auth` |
-| `user_identities` | user_id, kind (`password`, `totp`), password_hash (Argon2id), totp_secret_enc (AES-256-GCM, key from secrets manager), verified_at | `mc_auth` |
+| `user_identities` | user_id, kind (`password`, `totp`), password_hash (Argon2id), totp_secret_enc (AES-256-GCM, key from the secrets files, 9), verified_at | `mc_auth` |
 | `mfa_recovery_codes` | user_id, code_hash (HMAC-SHA-256), created_at, used_at. Ten per user, each used once (D-050) | `mc_auth` |
 | `mfa_reset_requests` | target_user_id, requested_by, approved_by (required when the target is a TES admin; must differ from requested_by), reason, identity_check_method, status, completed_at | `mc_auth` |
 | `sessions` | token_hash, user_id, device_id, active_tenant_id, active_membership_id, created_at, last_seen_at, idle_limit_seconds (integer > 0), absolute_expires_at, reauthenticated_at, revoked_at, revoked_reason, ip, user_agent. Tenant and membership are both set or both empty; FK `(active_tenant_id, active_membership_id, user_id)` → `memberships (tenant_id, id, user_id)`, so a session can only use its own user's membership in that tenant (D-064) | `mc_auth` |
@@ -415,7 +415,7 @@ All jobs carry `tenant_id`, run inside `withTenant()` and are safe to run twice.
 | Limits | Size per type, and photos per customer request, all settings (defaults: 10 MB image, 25 MB PDF, 20 MB CSV, 5 photos) |
 | Storage | Private bucket; random keys under the tenant prefix; original name only in the database |
 | Upload | Signed URL, short expiry, fixed type and size; content verified before `stored` |
-| Download | Scope check, then a signed URL valid for minutes. PDFs and other documents always downloaded (`Content-Disposition: attachment`); photos may be previewed |
+| Download | Scope check, then a signed URL valid for minutes, on the S3 host name the reverse proxy exposes for signed links (9), so it works from a phone outside the office. PDFs and other documents always downloaded (`Content-Disposition: attachment`); photos may be previewed |
 
 ### 7.2 Before M5 (D-030)
 
@@ -438,7 +438,7 @@ Files are `not_scanned`, labelled "Not scanned yet". Only signed-in tenant staff
 - Failed scan: access blocked, object moved to a quarantine prefix, never deleted automatically. Record and history kept; only the tenant admin is notified. The uploader sees "This file was blocked for safety. Please upload a different file." Deletion only by a TES admin at the tenant admin's written request, audited (D-032).
 - Customer photos: after a clean scan the worker writes a **new JPEG** with orientation applied and all metadata (including location) removed. Only the converted file is served.
 - MachineCare PDFs: origin `system`, scan status `not_required`, labelled "System generated"; available to customers with access. Only the PDF worker can create `system` files.
-- Before M2 closes: signed upload and download tested against Amazon S3. Before M5 closes: a customer raises a request with a photo; the EICAR test file is blocked.
+- Before M2 closes: signed upload and download tested on the on-premises staging server over HTTPS, from a phone on mobile internet (D-074). Before M5 closes: a customer raises a request with a photo; the EICAR test file is blocked.
 
 ---
 
@@ -470,7 +470,7 @@ Files are `not_scanned`, labelled "Not scanned yet". Only signed-in tenant staff
 | Password reset | Same 202 after the same minimum time (600 ms) whether the email is known, unknown or deactivated; over the per-account limit (3 per hour) the same 202 and nothing sent; over the per-IP limit (20 per hour) `RATE_LIMITED`. A new request cancels the older link. Links work once (also for two requests at once) and expire after 30 minutes (platform setting). A refused new password keeps the link; the breached-password check runs outside transactions. A completed reset ends every session, cancels open resets and clears the sign-in failure count, and does not sign the user in. Reset requests never cause a sign-in lock (D-072) |
 | Tokens at rest (D-049) | Reset, invitation and email-change tokens are stored only as hashes. The raw token exists only encrypted in `auth_email_outbox`, is sent through a separate global `auth-email` queue whose jobs carry only the row ID, and is removed after sending, on expiry and on final failure. Links carry the token in the URL fragment, which browsers never send to a server. `mc_auth` writes sign-in audit events with no tenant |
 | Sign-in email delivery (D-069) | **At least once.** A worker that crashes after sending but before recording leaves the row claimed; when the 2-minute claim runs out, the row is sent again. The same link can therefore arrive twice. That is safe, because every link works once and a used or expired link is refused |
-| Auth email keyring (D-069) | `AUTH_EMAIL_KEYS` = `<id>:<base64 32 bytes>[,…]`, separate from the MFA key, from AWS Secrets Manager in production and given only to the API and worker. The first key encrypts and every key decrypts. Each row stores `payload_key_id`, and the row's ID, kind and address are authenticated data, so a copied payload cannot be read. The API and worker refuse to start on a bad keyring; the error names the variable, never a key |
+| Auth email keyring (D-069) | `AUTH_EMAIL_KEYS` = `<id>:<base64 32 bytes>[,…]`, separate from the MFA key, from the secrets files on the server (9) and given only to the API and worker. The first key encrypts and every key decrypts. Each row stores `payload_key_id`, and the row's ID, kind and address are authenticated data, so a copied payload cannot be read. The API and worker refuse to start on a bad keyring; the error names the variable, never a key |
 | Staging data (D-071) | Demo data only, never real customer data; the real pilot machine list is imported only in M6, after MFA is enforced |
 | Planned key rotation | (1) Deploy with `new,old`. (2) Wait until `SELECT count(*) FROM app.auth_email_outbox WHERE payload_key_id = 'old' AND payload_enc IS NOT NULL` is 0, which takes at most the longest link lifetime. (3) Deploy with `new` only. Nothing is re-encrypted |
 | Emergency key rotation (key exposed) | Run in this order; the command that does it is built in M1-8b (M6, D-072). (1) Deploy with a new first key, so no new row uses the old one. (2) Clear every payload under the old key and mark those rows failed (as `mc_auth`). (3) Cancel every unused password reset, email-change request and pending invitation, **including those whose emails were already sent**: old database backups can hold their encrypted payloads, and the exposed key would open them. Resets and email changes: set `cancelled_at = now()` where still open. Invitations: set `cancelled_at = now()` where not accepted. (4) Remove the old key and deploy. (5) Audit the action (no tenant) and tell tenant admins to re-send invitations; users request new reset links. Stored tokens are hashes, so a database copy without the key exposes nothing |
@@ -503,8 +503,8 @@ Tests: first admin; later admin; self-approval refused; inactive approver refuse
 ### 8.4 Other controls
 
 - Tenant isolation at three layers: session-derived tenant, `AccessScope`, row-level security (BRD 15).
-- Secrets (database passwords, MFA encryption key, S3 and SES credentials) come from the environment, filled from AWS Secrets Manager in production; never committed. `.env` is git-ignored and denied to Claude Code.
-- TLS everywhere; database and S3 encrypted at rest (AWS managed keys).
+- Secrets (database passwords, MFA and auth-email encryption keys, S3 and SMTP credentials) come from the environment, filled on the server from files readable only by the service account (9); never committed. An offline copy of the encryption keys is kept apart from the server. `.env` is git-ignored and denied to Claude Code.
+- HTTPS at the reverse proxy for everything from outside; the server's disks are encrypted, so the database, files and backups are encrypted at rest (9).
 - Input validated with shared Zod schemas; output shaped per permission (for example AMC price).
 - Security headers on the web app: Content-Security-Policy, `X-Content-Type-Options`, `Referrer-Policy`, frame blocking.
 - Audit entries for changes to contracts, coverage, access, configuration and service records, with reason where given.
@@ -516,31 +516,34 @@ Tests: first admin; later admin; self-approval refused; inactive approver refuse
 
 | Item | Design |
 |---|---|
-| Environments | Local (Docker Compose), staging and production. Production is SaaS on AWS Mumbai **if approved (open question T3)** |
-| Staging (D-071) | **Demo data only, never real customer data.** Used to show and test releases. Admins may sign in without MFA there only when `ALLOW_ADMIN_WITHOUT_MFA=true`. The seed refuses to run on staging; how staging gets its first users is open (status, T5) |
-| Containers | `api`, `worker`, `pdf-worker` (all from `apps/api`), `web` (static build served by a CDN or the API's reverse proxy) |
-| Data services | Managed PostgreSQL with point-in-time recovery (supports the BRD 14 RPO target of 15 minutes); managed Redis; Amazon S3; Amazon SES; ClamAV container from M5 |
+| Hosting (D-074) | **On premises, no AWS.** Assumed until confirmed (status, T6 to T11): one Linux server run by TES, hosting all tenants. Production and staging are separate machines |
+| Environments | Local (Docker Compose), staging and production |
+| Staging (D-071, D-074) | A separate virtual machine or server with its own database, secrets and storage. **Demo data only, never real customer data.** Used to show and test releases. Admins may sign in without MFA there only when `ALLOW_ADMIN_WITHOUT_MFA=true`. The seed refuses to run on staging; how staging gets its first users is decided with the first staging deployment in M2 (status, T5) |
+| Containers | `api`, `worker`, `pdf-worker` (all from `apps/api`), `web` (static build), PostgreSQL, Redis, SeaweedFS, ClamAV (from M5), and one reverse proxy. **The reverse proxy is the only service open to the internet**, with HTTPS (certificate renewed automatically). PostgreSQL, Redis, the SeaweedFS admin and filer ports and the workers are never exposed; they listen on an internal network only. `TRUSTED_PROXIES` is the proxy's address |
+| Signed file links (D-074) | The proxy exposes only the SeaweedFS S3 endpoint, on its own host name (for example `files.<domain>`), so signed upload and download links work from a phone outside the office. Listing a bucket and anonymous access are refused there; only requests with a valid signature pass |
+| Data services | Self-managed PostgreSQL 18; Redis; SeaweedFS (pinned) through standard S3 calls only; an SMTP server set in the environment (`SMTP_*`); ClamAV container from M5 |
+| Secrets | Files on the server readable only by the service account (mode 0600), passed to the containers as environment variables; never committed. The encryption keys (MFA, `AUTH_EMAIL_KEYS`) also have an offline copy kept apart from the server, so backups stay readable if the server is lost |
 | Migrations | Prisma migrations plus SQL for RLS, roles and functions; run by `mc_owner` before the new release starts. One migration per milestone's tables, SQL reviewed before it is run. Data migrations loop over tenants and set `app.tenant_id` per tenant (D-045). Applied migrations are never edited |
-| Backups | Database PITR and daily snapshots; S3 versioning on the file bucket. Restore tested in M6 (BRD 14 RTO target 4 hours) |
-| Observability | Structured JSON logs (`nestjs-pino`) with request ID and tenant ID, no secrets or personal data in logs; health endpoints for each process; queue depth and failed-job alerts |
+| Backups (D-074) | pgBackRest with continuous WAL archiving (at most 15 minutes of data lost, BRD 14 RPO) and daily full or differential backups; daily backups of the SeaweedFS files; all backups encrypted; one copy on another machine and one at another location (T10). An alert is sent when a backup fails. **M6 proves a full restore on a different machine within 4 hours** (BRD 14 RTO) |
+| Server basics (D-074) | Disk encryption; automatic security updates; firewall that allows only the proxy's HTTPS port from outside (and SSH from named admin addresses); named admin accounts with SSH keys, no shared or password logins; alerts for disk space, stopped services and failed backups; time sync; UPS |
+| Observability | Structured JSON logs (`nestjs-pino`) with request ID and tenant ID, no secrets or personal data in logs; health endpoints for each process; queue depth and failed-job alerts; the server alerts above |
 | Local development | Docker Compose with PostgreSQL (127.0.0.1:54320), Redis (127.0.0.1:63790), SeaweedFS (127.0.0.1:8333) and Mailpit (127.0.0.1:1025, 8025); ClamAV from M5. Every port on 127.0.0.1 only. Secrets only in the git-ignored `.env`, created by `pnpm setup:local` (D-065) |
 | CI | GitHub Actions (`.github/workflows/ci.yml`) on every push and pull request: Ubuntu, pinned Node and pnpm, frozen lockfile, temporary secrets from `pnpm setup:local`, PostgreSQL and Redis from the same `docker-compose.yml`, `migrate deploy`, `pnpm check`, `pnpm test:db`, then the M1-4 isolation test ten times. Read-only token, 30-minute limit, actions pinned to commit hashes. `pnpm test:db` fails, never skips, when the database is unreachable (M1-3) |
 
-### 9.1 Database bootstrap on Amazon RDS (M1-3)
+### 9.1 Database bootstrap on premises (D-074)
 
-Locally, `docker/postgres/roles.sql` runs as the `postgres` superuser. RDS has no superuser: the master user has `rds_superuser`, `CREATEROLE` and `CREATEDB`. The migrations already run as `mc_owner`, which is not a superuser, locally and in CI, so they need nothing extra on RDS. Only the bootstrap steps below change. On RDS they are run once per environment by the master user, from a reviewed script, with passwords taken from AWS Secrets Manager and passed as psql variables (`:'name'`, D-065).
+PostgreSQL 18 is self-managed on the server. The bootstrap is our roles script, `docker/postgres/roles.sql`, run **once per environment** (staging, production) by a PostgreSQL superuser that the app never uses. It is the same script that runs locally; the migrations already run as `mc_owner`, which is not a superuser, locally and in CI, so they need nothing more.
 
-| Local step (superuser) | On RDS |
+| Step | On the server |
 |---|---|
-| `CREATE ROLE mc_owner … mc_lookup … NOSUPERUSER NOBYPASSRLS` | Same statements as the master user (`CREATEROLE`). From PostgreSQL 16 the creator automatically holds ADMIN OPTION on each role it creates, which the next steps need. A `CREATEROLE` user cannot grant `BYPASSRLS`, and none is wanted. `mc_admin_cli` is added in M1-9 the same way |
-| `GRANT mc_lookup TO mc_owner WITH INHERIT FALSE, SET TRUE` | Same statement; allowed through the master user's ADMIN OPTION on `mc_lookup` |
-| `CREATE DATABASE machinecare OWNER mc_owner` | Before it, `GRANT mc_owner TO <master> WITH INHERIT FALSE, SET TRUE`: PostgreSQL 16+ only lets a user create a database for an owner it may `SET ROLE` to. Then `CREATE DATABASE machinecare OWNER mc_owner` (`CREATEDB`). Afterwards `REVOKE mc_owner FROM <master>`, so the master user cannot act as the owner in daily use |
-| `REVOKE ALL ON DATABASE … FROM PUBLIC`; `GRANT CONNECT … TO mc_app, mc_auth, mc_platform, mc_dispatch` | Run as `mc_owner`, the database owner, not the master user |
-| Migration section 0: `CREATE EXTENSION citext`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`, `CREATE SCHEMA app` | No change. `citext` is a trusted extension and allowed on RDS, so the database owner may create it. `public` belongs to `pg_database_owner`, which is `mc_owner` |
-| `machinecare_test` and `machinecare_shadow` | **Not created on RDS.** Test and shadow databases exist only locally and in CI. No production role gets `CREATEDB` |
-| Passwords from `.env` | AWS Secrets Manager, one secret per role. The application connects with TLS (`sslmode=verify-full`, RDS CA bundle), and `rds.force_ssl = 1` |
+| Roles | `CREATE ROLE mc_owner … mc_lookup … NOSUPERUSER NOBYPASSRLS` and `GRANT mc_lookup TO mc_owner WITH INHERIT FALSE, SET TRUE`, from the roles script. `mc_admin_cli` is added in M1-9 the same way |
+| Database | `CREATE DATABASE machinecare OWNER mc_owner`; `REVOKE ALL ON DATABASE … FROM PUBLIC`; `GRANT CONNECT … TO mc_app, mc_auth, mc_platform, mc_dispatch` |
+| Migration section 0 | No change: `citext`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`, `CREATE SCHEMA app`, run by `mc_owner` |
+| Test and shadow databases | **Not created on the server.** `machinecare_test` and `machinecare_shadow` exist only locally and in CI. No server role gets `CREATEDB` |
+| Passwords | From the secrets files (9), passed to the script as psql variables (`:'name'`, D-065); never typed on a command line or stored in shell history |
+| Connections | PostgreSQL listens on the internal network only; the app connects as its own roles, never as the superuser. `pg_hba.conf` allows only the app containers and the backup host, with `scram-sha-256` |
 
-The master user is used only for this bootstrap and for break-glass work. It is never an application connection, and its use is recorded. Before the first deployment (open question T3), run this list on a staging RDS instance and confirm that its role attributes, memberships and grants match what `privileges.db.test.ts` checks locally. The database tests themselves never connect to RDS (the test guard allows only local `machinecare_test`).
+The superuser is used only for this bootstrap, for pgBackRest and for break-glass work; it is never an application connection, and its use is recorded. Before the first staging deployment (M2), run the script there and confirm that role attributes, memberships and grants match what `privileges.db.test.ts` checks locally. The database tests themselves never connect to a server (the test guard allows only local `machinecare_test`).
 
 ---
 
@@ -585,7 +588,7 @@ File labels everywhere: "Not scanned yet", "Scan pending", "Blocked", "System ge
 | 11 | Auth | Vetted pieces (Argon2, TOTP, Node crypto) + own session table | Auth framework | Fits users / identities / RLS exactly | We write and test the flows |
 | 12 | Validation | Shared Zod schemas | class-validator DTOs | One schema for API, OpenAPI and forms | `nestjs-zod` integration |
 | 13 | PDF | Headless Chrome in a PDF worker | pdfmake / pdfkit | Editable branded templates | ~300 MB image, third container |
-| 14 | Storage | Standard S3 calls; SeaweedFS locally, Amazon S3 in production | MinIO; provider features | No lock-in | Signed URLs must be tested on real S3 |
+| 14 | Storage | Standard S3 calls; SeaweedFS (pinned) locally and on the server (D-074) | MinIO; Amazon S3; provider features | No lock-in; no cloud dependency | Signed links must be tested through the proxy from outside the office; we run backups and upgrades ourselves |
 | 15 | Customer files | Photos only, scanned, re-encoded; M5 steps enforced in order | Any type; manual rollout | Customer files never served raw or unscanned | HEIC decoder; ClamAV container; short wait before a photo shows |
 | 16 | UI | Mantine behind shared components | Mantine in screens | Consistent behaviour; kit replaceable | Thin wrapper layer |
 | 17 | Dates and SLA | Luxon + own business-hours functions | date-fns-tz | Clear time zones; testable with `now` | One dependency |
@@ -600,7 +603,7 @@ All at the current stable or LTS release, pinned exactly at step 4. Approved wit
 
 | Where | Packages |
 |---|---|
-| API | `@nestjs/*`, `prisma`, `@prisma/client`, `zod`, `nestjs-zod`, `@nestjs/swagger`, `bullmq`, `ioredis`, `@node-rs/argon2`, `otplib`, `rate-limiter-flexible`, `luxon`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `@aws-sdk/client-sesv2`, `nodemailer` (local SMTP), `qrcode`, `csv-parse`, `file-type`, `nestjs-pino` |
+| API | `@nestjs/*`, `prisma`, `@prisma/client`, `zod`, `nestjs-zod`, `@nestjs/swagger`, `bullmq`, `ioredis`, `@node-rs/argon2`, `otplib`, `rate-limiter-flexible`, `luxon`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `nodemailer` (SMTP, every environment), `qrcode`, `csv-parse`, `file-type`, `nestjs-pino` |
 | PDF worker | `playwright-core` with bundled Chromium |
 | Worker, M5 | `sharp`, `heic-convert`, a ClamAV client |
 | Web | `react`, `react-dom`, `vite`, `react-router`, `@tanstack/react-query`, `react-hook-form`, `@hookform/resolvers`, `@mantine/core`, `@mantine/hooks`, `@mantine/dates`, `@mantine/notifications` |
@@ -616,7 +619,7 @@ Done-when conditions are the ones in `docs/status.md` and BRD 24.4 (D-042). This
 | Milestone | Tables created (own migration) | Extra tests |
 |---|---|---|
 | M1 | Helper functions; roles; 3.2 identity and platform tables; `tenants`, `tenant_settings`, `tenant_modules`, `tenant_file_controls`, `org_units`, `teams`, `team_members`, `distributors`, `memberships`, `membership_roles`, `invitations`, `numbering_sequences`, `audit_log`, `outbox_events`, `idempotency_keys`, `manufacturers`; `resolve_invitation`, `accept_invitation`, `platform_read_tenant_audit`. In M1-5: `auth_email_outbox.token_expires_at` and `failed_at` (migration `20261217120000_m1_5_auth_email_outbox`). In M1-8: `password_resets.cancelled_at`, one open reset per user and one open invitation per membership, `invitation_details`, `memberships.contact_phone`, clean contact emails and one membership per email per tenant (migration `20261217130000_m1_8_invitations_resets`, D-072). In M1-9 (at the start of M6, D-071): `platform_admins` columns, `password_resets.purpose`, new `auth_email_outbox` kinds, the `mc_admin_cli` role, `activate_platform_admin`, `tes_admin_email_in_use`, the TES-admin refusal in `accept_invitation`. In M1-10: `platform_invite_first_admin`, replacing `mc_platform`'s direct inserts (D-058 to D-060) | First task: schema review items 1 to 4 against real PostgreSQL (NULLIF on a reused pooled connection; payer-style nullable CHECK; lookup function ownership, grants and one-row results; dispatch row policies). Then two-tenant isolation with parallel requests through the pool; memberships sign-in rule cannot leak inside a tenant or change roles; session limits, strictest-limit rule, MFA re-prompt and recovery, re-authentication, email change, password reset, session revocation, rate limits with Redis down; invitation and reset emails |
-| M2 | Customers, sites, contacts, relationships, `import_batches`, `import_row_errors`, catalogue (models, components, reading parameters), machines and their child tables, `qr_lookup` + QR functions, `files`, `attachments` (machine and model owners only), readings (without `work_order_id`), machine components (without `source_parts_used_id`), timeline, `external_id_map`; FKs from `memberships` and `membership_sites` to customers and sites | Signed upload and download against Amazon S3; owner, operator, previous owner, and transfer service-summary tests |
+| M2 | Customers, sites, contacts, relationships, `import_batches`, `import_row_errors`, catalogue (models, components, reading parameters), machines and their child tables, `qr_lookup` + QR functions, `files`, `attachments` (machine and model owners only), readings (without `work_order_id`), machine components (without `source_parts_used_id`), timeline, `external_id_map`; FKs from `memberships` and `membership_sites` to customers and sites | Signed upload and download on the on-premises staging server over HTTPS, from a phone on mobile internet (D-074); owner, operator, previous owner, and transfer service-summary tests |
 | M3 | `skills`, `membership_skills`, base `work_orders` (no ticket FK), `work_order_visits`, checklists, `acknowledgements`, `generated_documents`, installation, warranty and AMC tables (claims without `ticket_id`, AMC contracts without `sla_policy_id`), `coverage_decisions` (without `ticket_id`), `failure_categories`; adds `attachments.work_order_id`, `contract_id`, `dispatch_record_id` and `machine_readings.work_order_id` with their FKs and CHECKs | AC-017 on an approved and a pending distributor-created machine; AMC transfer review returns "pending review"; PDF worker tests |
 | M4 | Tickets and their child tables, SLA tables, estimates, decisions, overrides, charges, `parts`, `parts_used`, notifications; ticket FK and CHECK on `work_orders`; adds `ticket_id` to `warranty_claims`, `coverage_decisions` and `attachments`, `amc_contracts.sla_policy_id` and `machine_components.source_parts_used_id`, each with its FK and CHECK; installation, warranty-expiry and AMC-renewal reminders start here | One approved and one shared estimate per work order enforced by the database |
 | M5 | Maintenance tables; maintenance FK and CHECK on `work_orders`; scan and conversion columns in use | Each M5 file step; customer request with photo; EICAR blocked |
