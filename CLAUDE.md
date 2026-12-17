@@ -17,6 +17,7 @@ Verified in step 4 (Node 24, pnpm 12.29.0 through corepack, Docker Desktop runni
 - Prisma Client: `pnpm --filter @machinecare/api generate` (also run by build, typecheck and test:db)
 - Migrate the local development database: `pnpm --filter @machinecare/api migrate:deploy`
 - Migrate the local test database: `pnpm --filter @machinecare/api migrate:deploy:test`
+- Seed local data (after migrating; runs again safely): `pnpm --filter @machinecare/api seed` (development database) or `... seed machinecare_test`. Refuses any other database. Seeded users sign in with `SEED_USER_PASSWORD`, the TES admin with `SEED_TES_ADMIN_PASSWORD`, both from `.env`
 - New migration: `pnpm --filter @machinecare/api migrate:create --name <name>`, show the SQL for approval, then `migrate:deploy`. With no schema change Prisma still writes an empty migration; delete it.
 - Migration check (part of `pnpm check`): `pnpm check:migrations` fails on an empty migration or a `noop_check` folder
 - Secret check (part of `pnpm check`): `pnpm check:secrets` fails on any password or key value in a file git would commit; only `CHANGE_ME`, `${VAR}`/`$VAR` references and psql `:'name'` variables are allowed

@@ -28,6 +28,20 @@ export function assertShadowDatabaseUrl(url: string, env: NodeJS.ProcessEnv = pr
   assertLocal(parsed, env);
 }
 
+/**
+ * The local seed (M1-5 e) may only write to the local development database or a test
+ * database, on a local host and port; never the shadow database or anything else.
+ */
+export function assertSeedDatabaseUrl(url: string, env: NodeJS.ProcessEnv = process.env): void {
+  const { parsed, database } = parse(url);
+  if (database !== 'machinecare' && !TEST_DATABASE_NAME.test(database)) {
+    throw new Error(
+      `Refusing to seed database "${database}": only machinecare and machinecare_test databases are allowed`,
+    );
+  }
+  assertLocal(parsed, env, 'seed');
+}
+
 function parse(url: string): { parsed: URL; database: string } {
   let parsed: URL;
   try {
@@ -41,17 +55,17 @@ function parse(url: string): { parsed: URL; database: string } {
   return { parsed, database: decodeURIComponent(parsed.pathname.replace(/^\//, '')) };
 }
 
-function assertLocal(parsed: URL, env: NodeJS.ProcessEnv): void {
+function assertLocal(parsed: URL, env: NodeJS.ProcessEnv, action = 'run database tests'): void {
   if (!LOCAL_HOSTS.has(parsed.hostname)) {
     throw new Error(
-      `Refusing to run database tests against host "${parsed.hostname}": only local hosts are allowed`,
+      `Refusing to ${action} against host "${parsed.hostname}": only local hosts are allowed`,
     );
   }
   const port = parsed.port || '5432';
   const allowedPorts = env['CI'] === 'true' ? [LOCAL_PORT, CI_PORT] : [LOCAL_PORT];
   if (!allowedPorts.includes(port)) {
     throw new Error(
-      `Refusing to run database tests on port ${port}: allowed ports are ${allowedPorts.join(', ')}`,
+      `Refusing to ${action} on port ${port}: allowed ports are ${allowedPorts.join(', ')}`,
     );
   }
 }
