@@ -29,6 +29,7 @@ import {
   sessionTokenFrom,
 } from './session.guard.js';
 import { TOKEN_FORMAT } from './tokens.js';
+import { Core } from '../access/modules.js';
 
 // Auth endpoints (architecture 5). Inputs are validated with Zod; the tenant is never taken
 // from input. Bodies are never logged.
@@ -59,6 +60,7 @@ export const clientIp = (ip: string | undefined): string | null =>
   ip === undefined ? null : ip.replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/, '$1');
 
 @Controller('auth')
+@Core()
 export class AuthController {
   constructor(@Inject(AuthService) private readonly auth: AuthService) {}
 

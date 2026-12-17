@@ -31,6 +31,7 @@ async function bootstrap(): Promise<void> {
       AppModule.register({
         app: clients.app,
         auth: clients.auth,
+        platform: clients.platform,
         config,
         redis,
         pwnedPasswordsUrl: requireEnv('PWNED_PASSWORDS_URL'),

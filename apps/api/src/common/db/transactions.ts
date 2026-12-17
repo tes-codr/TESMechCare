@@ -24,6 +24,23 @@ export async function withTenant<T>(
   });
 }
 
+/**
+ * TES admin work on the mc_platform client. app.user_id is the signed-in TES admin from the
+ * session, set for this transaction only (platform_invite_first_admin and
+ * platform_read_tenant_audit check it); never from request input.
+ */
+export async function withPlatformAdmin<T>(
+  platform: DbClient,
+  userId: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  assertUuid(userId, 'userId');
+  return platform.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`;
+    return fn(tx);
+  });
+}
+
 /** Sign-in and tenant switching on the mc_auth client: sees only the user's own memberships. */
 export async function withSignIn<T>(
   auth: DbClient,

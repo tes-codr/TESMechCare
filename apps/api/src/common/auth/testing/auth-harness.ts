@@ -14,6 +14,7 @@ import {
 import { Test } from '@nestjs/testing';
 import { Redis } from 'ioredis';
 import { AppModule } from '../../../app.module.js';
+import { Core, RequireModule } from '../../access/modules.js';
 import { RequirePermission, type RequestAccess } from '../../access/require-permission.js';
 import { type AppEnv, loadAppConfig } from '../../config/app-config.js';
 import { createDbClient, type DbClient } from '../../db/prisma.js';
@@ -37,6 +38,7 @@ export type Pools = ReturnType<typeof testPools>;
 
 /** A tenant-only probe: proves the tenant comes from the session and permissions are checked. */
 @Controller('probe')
+@Core()
 class ProbeController {
   @Get('tenant')
   tenant(@Req() request: { access?: RequestAccess }) {
@@ -48,6 +50,16 @@ class ProbeController {
   @RequirePermission('tenant.settings.edit')
   editSettings(@Req() request: { access?: RequestAccess }, @Body() body: unknown) {
     return { access: request.access, ignoredBody: body };
+  }
+}
+
+/** AC-011: an endpoint behind a module; MODULE_NOT_ENTITLED unless SERVICE and REGISTRY are on. */
+@Controller('probe')
+class ModuleProbeController {
+  @Get('service')
+  @RequireModule('SERVICE')
+  service() {
+    return { ok: true };
   }
 }
 
@@ -126,7 +138,7 @@ export async function startAuthApp(
   } = {},
 ): Promise<AuthApp> {
   const clients: DbClient[] = [];
-  const client = (role: 'app' | 'auth') => {
+  const client = (role: 'app' | 'auth' | 'platform') => {
     const c = createDbClient({ connectionString: testDatabaseUrl(role), maxConnections: 4 });
     clients.push(c);
     return c;
@@ -155,6 +167,7 @@ export async function startAuthApp(
       AppModule.register({
         app: client('app'),
         auth: client('auth'),
+        platform: client('platform'),
         config,
         redis,
         pwnedPasswordsUrl: breach.url,
@@ -167,7 +180,7 @@ export async function startAuthApp(
         },
       }),
     ],
-    controllers: [ProbeController],
+    controllers: [ProbeController, ModuleProbeController],
   }).compile();
   const logs = allLogs;
   const app = configureApp(moduleRef.createNestApplication({ logger: logs }), config);
@@ -352,6 +365,9 @@ export async function inTenant<T>(
     const { rows } = await client.query(sql, params);
     await client.query('COMMIT');
     return rows as T[];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
   } finally {
     client.release();
   }

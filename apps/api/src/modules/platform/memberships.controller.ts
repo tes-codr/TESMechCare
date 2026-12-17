@@ -1,4 +1,5 @@
 import { Controller, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Core } from '../../common/access/modules.js';
 import { RequirePermission } from '../../common/access/require-permission.js';
 import type { RequestAuth } from '../../common/auth/auth.service.js';
 import type { RequestWithId } from '../../common/errors/request-id.js';
@@ -8,6 +9,7 @@ import { InvitationsService } from './invitations.service.js';
 // membership screens come with M1-11. The tenant comes from the session only.
 
 @Controller('memberships')
+@Core()
 export class MembershipsController {
   constructor(@Inject(InvitationsService) private readonly invitations: InvitationsService) {}
 

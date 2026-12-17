@@ -48,6 +48,8 @@ import {
 export interface AuthServiceOptions {
   app: DbClient;
   auth: DbClient;
+  /** mc_platform: used only by the platform module's TES admin services. */
+  platform: DbClient;
   config: AppConfig;
   redis: Redis | null;
   pwnedPasswordsUrl: string;

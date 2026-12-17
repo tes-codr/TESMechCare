@@ -5,18 +5,46 @@ import type { AuthServiceOptions } from '../../common/auth/auth.service.js';
 import { SettingsService } from '../../common/settings/settings.service.js';
 import { InvitationsService } from './invitations.service.js';
 import { MembershipsController } from './memberships.controller.js';
+import { TenantAdminService } from './tenant-admin.service.js';
+import {
+  PlatformSettingsController,
+  PlatformTenantsController,
+  TenantController,
+} from './tenants.controller.js';
+import { TenantsService } from './tenants.service.js';
 
-// The platform module (architecture 2.2): tenants, memberships, roles and invitations. M1-8
-// adds invitations; the rest arrives with M1-10 and M1-11.
+// The platform module (architecture 2.2): tenants, modules, memberships, roles and
+// invitations. M1-8 added invitations, M1-10 tenants, modules and settings; the membership
+// screens arrive with M1-11. Only this module uses the mc_platform client.
+
+type Deps = [AuthServiceOptions, AuditService, SettingsService];
+const deps = [AUTH_SERVICE_OPTIONS, AuditService, SettingsService];
 
 @Module({
-  controllers: [MembershipsController],
+  controllers: [
+    MembershipsController,
+    PlatformTenantsController,
+    PlatformSettingsController,
+    TenantController,
+  ],
   providers: [
     {
       provide: InvitationsService,
-      useFactory: (options: AuthServiceOptions, audit: AuditService, settings: SettingsService) =>
+      useFactory: (...[options, audit, settings]: Deps) =>
         new InvitationsService(options, audit, settings),
-      inject: [AUTH_SERVICE_OPTIONS, AuditService, SettingsService],
+      inject: deps,
+    },
+    {
+      provide: TenantsService,
+      useFactory: (...[options, audit, settings]: Deps) =>
+        new TenantsService(options, audit, settings),
+      inject: deps,
+    },
+    {
+      provide: TenantAdminService,
+      useFactory: (...[options, audit, settings]: Deps) =>
+        new TenantAdminService(options, audit, settings),
+      inject: deps,
     },
   ],
   exports: [InvitationsService],
