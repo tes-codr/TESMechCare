@@ -20,6 +20,12 @@ export const DISTRIBUTOR_ROLES = ['distributor_admin', 'distributor_engineer'] a
 export const ROLES = [...STAFF_ROLES, ...DISTRIBUTOR_ROLES] as const;
 export type Role = (typeof ROLES)[number];
 
+/**
+ * The role a tenant must always keep one active holder of (M1-11 rule 4). A rule about the
+ * data, not a permission check: permissions still come from the map below.
+ */
+export const ADMIN_ROLE: Role = 'tenant_admin';
+
 export const PERMISSIONS = [
   'tenant.profile.view',
   'tenant.profile.edit',
@@ -31,6 +37,8 @@ export const PERMISSIONS = [
   'memberships.invite',
   'memberships.edit',
   'memberships.suspend',
+  /** Reactivating a suspended membership: tenant admin only (M1-11 rule 6). */
+  'memberships.reactivate',
   /** Moving a membership to another distributor, or between staff and distributor: tenant admin only. */
   'memberships.change_distributor',
   'roles.assign_staff',

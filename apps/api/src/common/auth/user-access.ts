@@ -1,5 +1,5 @@
 import type { DbClient, Tx } from '../db/prisma.js';
-import { withSignIn } from '../db/transactions.js';
+import { withSignIn, withTenant } from '../db/transactions.js';
 import { type PlatformSettings, platformSettingsSchema } from '../settings/schemas.js';
 
 // What a user may do right now, read from the database on every request and at sign-in
@@ -16,6 +16,8 @@ export interface MembershipAccess {
   kind: 'staff' | 'distributor';
   displayName: string;
   roles: string[];
+  /** False when the membership's distributor is inactive (M1-11 rule 8); true for staff. */
+  distributorActive: boolean;
 }
 
 export interface UserAccess {
@@ -45,9 +47,12 @@ export function sessionLimitsFor(access: UserAccess): {
   return needsAdminRules(access) ? limits.admin : limits.standard;
 }
 
-/** Memberships the user can work in now: active membership in an active tenant. */
+/**
+ * Memberships the user can work in now: active membership in an active tenant, and for a
+ * distributor user, an active distributor.
+ */
 export const usableMemberships = (access: UserAccess): MembershipAccess[] =>
-  access.memberships.filter((m) => m.tenantActive);
+  access.memberships.filter((m) => m.tenantActive && m.distributorActive);
 
 async function read(tx: Tx, userId: string): Promise<UserAccess | undefined> {
   const users = await tx.$queryRaw<{ email: string; name: string; status: string }[]>`
@@ -91,11 +96,34 @@ async function read(tx: Tx, userId: string): Promise<UserAccess | undefined> {
       kind: m.kind,
       displayName: m.display_name,
       roles: m.roles,
+      distributorActive: true,
     })),
     settings: platformSettingsSchema.parse(settingsRows[0]?.settings ?? {}),
   };
 }
 
-export function loadUserAccess(auth: DbClient, userId: string): Promise<UserAccess | undefined> {
-  return withSignIn(auth, userId, (tx) => read(tx, userId));
+/**
+ * The user's access. mc_auth cannot read distributors, so the status of each distributor
+ * membership's distributor is read on mc_app, inside that membership's own tenant only.
+ */
+export async function loadUserAccess(
+  auth: DbClient,
+  app: DbClient,
+  userId: string,
+): Promise<UserAccess | undefined> {
+  const access = await withSignIn(auth, userId, (tx) => read(tx, userId));
+  for (const m of access?.memberships ?? []) {
+    if (m.kind !== 'distributor') continue;
+    const rows = await withTenant(
+      app,
+      m.tenantId,
+      (tx) =>
+        tx.$queryRaw<{ status: string }[]>`
+        SELECT d.status FROM app.memberships m
+        JOIN app.distributors d ON d.tenant_id = m.tenant_id AND d.id = m.distributor_id
+        WHERE m.id = ${m.membershipId}::uuid`,
+    );
+    m.distributorActive = rows[0]?.status === 'active';
+  }
+  return access;
 }

@@ -12,30 +12,24 @@ import { withTenant } from '../../common/db/transactions.js';
 import { normaliseEmail } from '../../common/email.js';
 import { AppError } from '../../common/errors/app-error.js';
 import type { SettingsService } from '../../common/settings/settings.service.js';
+import {
+  type CallerScope,
+  type TargetMembership,
+  callerScope,
+  rolesOf,
+  targetInScope,
+  tenantAccess,
+} from './membership-scope.js';
 
-// Sending and re-sending invitations (M1-8, D-072 rules 7 and B4), and changing the email of a
-// membership (B7). The inviter always gets the same answer and never learns whether the email
-// already has an account. Permission (memberships.invite) is checked by the endpoint; here:
-// record scope (a distributor admin only within its own distributor), canAssignRole for every
-// role on the membership, and the membership must still be invited. Re-sending cancels the old
-// link; the membership row is locked, so two sends at the same moment leave one open link.
+// Sending and re-sending invitations (M1-8, D-072 rules 7 and B4), cancelling them (M1-11
+// rule 3), and changing the email of a membership (B7). The inviter always gets the same
+// answer and never learns whether the email already has an account. Permission
+// (memberships.invite) is checked by the endpoint; here: record scope (a distributor admin
+// only within its own distributor), canAssignRole for every role on the membership, and the
+// membership must still be invited. Re-sending cancels the old link; the membership row is
+// locked, so two sends at the same moment leave one open link.
 
 const logger = new Logger('Invitations');
-
-interface TargetMembership {
-  id: string;
-  contact_email: string;
-  status: string;
-  user_id: string | null;
-  kind: string;
-  distributor_id: string | null;
-}
-
-function tenantAccess(auth: RequestAuth) {
-  if (auth.access?.kind !== 'tenant')
-    throw new AppError('TENANT_NOT_CHOSEN', 'Choose an organisation first');
-  return auth.access;
-}
 
 export class InvitationsService {
   private readonly sendLimiter: InvitationSendLimiter;
@@ -61,42 +55,113 @@ export class InvitationsService {
     }
     const outboxId = await withTenant(this.options.app, access.tenantId, async (tx) => {
       const target = await this.checkSendable(tx, auth, membershipId, true);
-      await tx.$executeRaw`
-        UPDATE app.invitations SET cancelled_at = now()
-        WHERE membership_id = ${target.id}::uuid AND accepted_at IS NULL AND cancelled_at IS NULL`;
-      const { invitationLinkDays } = (await this.settings.getTenantSettings(tx, access.tenantId))
-        .settings;
-      const expires = await tx.$queryRaw<{ at: Date; tenant: string }[]>`
-        SELECT now() + make_interval(days => ${invitationLinkDays}::int) AS at,
-               (SELECT name FROM app.tenants WHERE id = ${access.tenantId}::uuid) AS tenant`;
-      const expiresAt = expires[0]?.at ?? new Date();
-      const { token, hash } = newToken();
-      await tx.$executeRaw`
-        INSERT INTO app.invitations (id, tenant_id, membership_id, email, token_hash, expires_at, created_by)
-        VALUES (${randomUUID()}::uuid, ${access.tenantId}::uuid, ${target.id}::uuid,
-                ${target.contact_email}::app.citext, ${hash}, ${expiresAt}::timestamptz, ${auth.userId}::uuid)`;
-      const id = await queueAuthEmail(tx, this.options.keyring, {
-        kind: 'invitation',
-        toEmail: target.contact_email,
-        token,
-        tokenExpiresAt: expiresAt,
-        data: { tenantName: expires[0]?.tenant ?? '' },
-      });
-      await this.audit.record(
-        tx,
-        { tenantId: access.tenantId, userId: auth.userId, kind: 'user', requestId },
-        { action: 'invitation.sent', entityType: 'membership', entityId: target.id },
-      );
-      return id;
+      return this.issueInTx(tx, access.tenantId, auth.userId, target, requestId);
     });
     await this.enqueue(outboxId);
   }
 
   /**
-   * Changes a membership's contact email (used by the memberships screens, M1-11). An invited
-   * membership's open invitation is cancelled at once, so the old address cannot accept (B7).
-   * An email already used in this tenant gives EMAIL_IN_USE_IN_TENANT (D-072 A6).
+   * In the caller's transaction, with the membership locked: cancels the open link, creates a
+   * new invitation, queues its email and audits it. Returns the outbox ID to enqueue after
+   * commit. Used by send() and by adding a person (M1-11 rule 1).
    */
+  async issueInTx(
+    tx: Tx,
+    tenantId: string,
+    userId: string,
+    target: Pick<TargetMembership, 'id' | 'contact_email'>,
+    requestId: string,
+  ): Promise<string> {
+    await tx.$executeRaw`
+      UPDATE app.invitations SET cancelled_at = now()
+      WHERE membership_id = ${target.id}::uuid AND accepted_at IS NULL AND cancelled_at IS NULL`;
+    const { invitationLinkDays } = (await this.settings.getTenantSettings(tx, tenantId)).settings;
+    const expires = await tx.$queryRaw<{ at: Date; tenant: string }[]>`
+      SELECT now() + make_interval(days => ${invitationLinkDays}::int) AS at,
+             (SELECT name FROM app.tenants WHERE id = ${tenantId}::uuid) AS tenant`;
+    const expiresAt = expires[0]?.at ?? new Date();
+    const { token, hash } = newToken();
+    await tx.$executeRaw`
+      INSERT INTO app.invitations (id, tenant_id, membership_id, email, token_hash, expires_at, created_by)
+      VALUES (${randomUUID()}::uuid, ${tenantId}::uuid, ${target.id}::uuid,
+              ${target.contact_email}::app.citext, ${hash}, ${expiresAt}::timestamptz, ${userId}::uuid)`;
+    const id = await queueAuthEmail(tx, this.options.keyring, {
+      kind: 'invitation',
+      toEmail: target.contact_email,
+      token,
+      tokenExpiresAt: expiresAt,
+      data: { tenantName: expires[0]?.tenant ?? '' },
+    });
+    await this.audit.record(
+      tx,
+      { tenantId, userId, kind: 'user', requestId },
+      { action: 'invitation.sent', entityType: 'membership', entityId: target.id },
+    );
+    return id;
+  }
+
+  /** Rule 3: an invited person's open link is cancelled; the membership stays, to correct or re-send. */
+  async cancel(auth: RequestAuth, membershipId: string, requestId: string): Promise<void> {
+    const access = tenantAccess(auth);
+    await withTenant(this.options.app, access.tenantId, async (tx) => {
+      const target = await this.checkSendable(tx, auth, membershipId, true);
+      const cancelled = await tx.$executeRaw`
+        UPDATE app.invitations SET cancelled_at = now()
+        WHERE membership_id = ${target.id}::uuid AND accepted_at IS NULL AND cancelled_at IS NULL`;
+      if (cancelled === 0) throw new AppError('CONFLICT', 'There is no open invitation to cancel');
+      await this.audit.record(
+        tx,
+        { tenantId: access.tenantId, userId: auth.userId, kind: 'user', requestId },
+        { action: 'invitation.cancelled', entityType: 'membership', entityId: target.id },
+      );
+    });
+  }
+
+  /**
+   * Changes a membership's contact email. An invited membership's open invitation is cancelled
+   * at once, so the old address cannot accept (B7). An email already used in this tenant gives
+   * EMAIL_IN_USE_IN_TENANT (D-072 A6). In the caller's transaction, target already locked.
+   */
+  async changeContactEmailInTx(
+    tx: Tx,
+    actor: { tenantId: string; userId: string; requestId: string },
+    target: TargetMembership,
+    newEmail: string,
+  ): Promise<void> {
+    const email = normaliseEmail(newEmail);
+    if (email === target.contact_email) return;
+    try {
+      await tx.$executeRaw`SAVEPOINT contact_email`;
+      await tx.$executeRaw`
+        UPDATE app.memberships SET contact_email = ${email}::app.citext, updated_at = now(),
+          version = version + 1
+        WHERE id = ${target.id}::uuid`;
+      await tx.$executeRaw`RELEASE SAVEPOINT contact_email`;
+    } catch (error) {
+      if (isUniqueViolation(error, 'memberships_one_per_email_per_tenant')) {
+        throw new AppError('EMAIL_IN_USE_IN_TENANT', 'This email is already used in your company');
+      }
+      throw error;
+    }
+    if (target.status === 'invited') {
+      await tx.$executeRaw`
+        UPDATE app.invitations SET cancelled_at = now()
+        WHERE membership_id = ${target.id}::uuid AND accepted_at IS NULL AND cancelled_at IS NULL`;
+    }
+    await this.audit.record(
+      tx,
+      { tenantId: actor.tenantId, userId: actor.userId, kind: 'user', requestId: actor.requestId },
+      {
+        action: 'membership.contact_email_change',
+        entityType: 'membership',
+        entityId: target.id,
+        before: { contact_email: target.contact_email },
+        after: { contact_email: email },
+      },
+    );
+  }
+
+  /** The same, in its own transaction (M1-8 tests). */
   async changeContactEmail(
     auth: RequestAuth,
     membershipId: string,
@@ -104,37 +169,24 @@ export class InvitationsService {
     requestId: string,
   ): Promise<void> {
     const access = tenantAccess(auth);
-    const email = normaliseEmail(newEmail);
-    try {
-      await withTenant(this.options.app, access.tenantId, async (tx) => {
-        const target = await this.lockInScope(tx, auth, membershipId);
-        await tx.$executeRaw`
-          UPDATE app.memberships SET contact_email = ${email}::app.citext, updated_at = now(),
-            version = version + 1
-          WHERE id = ${target.id}::uuid`;
-        if (target.status === 'invited') {
-          await tx.$executeRaw`
-            UPDATE app.invitations SET cancelled_at = now()
-            WHERE membership_id = ${target.id}::uuid AND accepted_at IS NULL AND cancelled_at IS NULL`;
-        }
-        await this.audit.record(
-          tx,
-          { tenantId: access.tenantId, userId: auth.userId, kind: 'user', requestId },
-          {
-            action: 'membership.contact_email_change',
-            entityType: 'membership',
-            entityId: target.id,
-            before: { contact_email: target.contact_email },
-            after: { contact_email: email },
-          },
-        );
-      });
-    } catch (error) {
-      if (isUniqueViolation(error, 'memberships_one_per_email_per_tenant')) {
-        throw new AppError('EMAIL_IN_USE_IN_TENANT', 'This email is already used in your company');
-      }
-      throw error;
-    }
+    await withTenant(this.options.app, access.tenantId, async (tx) => {
+      const scope = await callerScope(tx, auth);
+      const target = await targetInScope(tx, scope, membershipId, true);
+      await this.changeContactEmailInTx(
+        tx,
+        { tenantId: access.tenantId, userId: auth.userId, requestId },
+        target,
+        newEmail,
+      );
+    });
+  }
+
+  async enqueue(outboxId: string): Promise<void> {
+    if (!this.options.enqueueAuthEmail) return;
+    await Promise.race([
+      this.options.enqueueAuthEmail(outboxId),
+      new Promise((resolve) => setTimeout(resolve, 2_000)),
+    ]).catch(() => logger.warn({ event: 'auth_email.enqueue_failed', id: outboxId }));
   }
 
   /** Scope, roles the caller may give, and still invited; with `lock`, the row is locked. */
@@ -144,56 +196,14 @@ export class InvitationsService {
     membershipId: string,
     lock: boolean,
   ): Promise<TargetMembership> {
-    const access = tenantAccess(auth);
-    const target = await this.lockInScope(tx, auth, membershipId, lock);
-    const roles = await tx.$queryRaw<{ role: string }[]>`
-      SELECT role FROM app.membership_roles WHERE membership_id = ${target.id}::uuid`;
-    if (roles.some((r) => !canAssignRole(access.roles, r.role))) {
+    const scope: CallerScope = await callerScope(tx, auth);
+    const target = await targetInScope(tx, scope, membershipId, lock);
+    if ((await rolesOf(tx, target.id)).some((role) => !canAssignRole(scope.roles, role))) {
       throw new AppError('PERMISSION_DENIED', 'Permission denied');
     }
     if (target.status !== 'invited' || target.user_id !== null) {
       throw new AppError('CONFLICT', 'This person has already joined');
     }
     return target;
-  }
-
-  /** The membership, locked, if the caller may act on it; otherwise NOT_FOUND (4.2: 404). */
-  private async lockInScope(
-    tx: Tx,
-    auth: RequestAuth,
-    membershipId: string,
-    lock = true,
-  ): Promise<TargetMembership> {
-    const access = tenantAccess(auth);
-    // With lock, the read itself takes the row lock, so the checks see the locked row.
-    const rows = lock
-      ? await tx.$queryRaw<TargetMembership[]>`
-          SELECT id::text AS id, contact_email::text AS contact_email, status, user_id::text AS user_id,
-                 kind, distributor_id::text AS distributor_id
-          FROM app.memberships WHERE id = ${membershipId}::uuid FOR UPDATE`
-      : await tx.$queryRaw<TargetMembership[]>`
-          SELECT id::text AS id, contact_email::text AS contact_email, status, user_id::text AS user_id,
-                 kind, distributor_id::text AS distributor_id
-          FROM app.memberships WHERE id = ${membershipId}::uuid`;
-    const target = rows[0];
-    const callers = await tx.$queryRaw<{ kind: string; distributor_id: string | null }[]>`
-      SELECT kind, distributor_id::text AS distributor_id
-      FROM app.memberships WHERE id = ${access.membershipId}::uuid`;
-    const caller = callers[0];
-    const outOfScope =
-      !target ||
-      !caller ||
-      (caller.kind === 'distributor' &&
-        (target.kind !== 'distributor' || target.distributor_id !== caller.distributor_id));
-    if (outOfScope) throw new AppError('NOT_FOUND', 'Membership not found');
-    return target;
-  }
-
-  private async enqueue(outboxId: string): Promise<void> {
-    if (!this.options.enqueueAuthEmail) return;
-    await Promise.race([
-      this.options.enqueueAuthEmail(outboxId),
-      new Promise((resolve) => setTimeout(resolve, 2_000)),
-    ]).catch(() => logger.warn({ event: 'auth_email.enqueue_failed', id: outboxId }));
   }
 }

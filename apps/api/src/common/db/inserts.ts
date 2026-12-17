@@ -11,6 +11,8 @@ import type { Tx } from './prisma.js';
 // ESLint blocks Prisma create/upsert on both models outside src/common/db.
 
 export interface NewMembership {
+  /** Made by the browser when a form opens, so a repeated request finds the same row (M1-11). */
+  id?: string;
   tenantId: string;
   displayName: string;
   contactEmail: string;
@@ -29,7 +31,7 @@ export interface NewMembership {
  * a unique violation on memberships_one_per_email_per_tenant.
  */
 export async function insertMembership(tx: Tx, m: NewMembership): Promise<string> {
-  const id = randomUUID();
+  const id = m.id ?? randomUUID();
   await tx.$executeRaw`
     INSERT INTO app.memberships
       (id, tenant_id, display_name, contact_email, contact_phone, kind, distributor_id,

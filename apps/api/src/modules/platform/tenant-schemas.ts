@@ -50,7 +50,7 @@ export const profilePatchSchema = z
 export type ProfilePatch = z.infer<typeof profilePatchSchema>;
 
 /** A person's mobile number, stored as E.164 (memberships_contact_phone_format, D-072). */
-const contactPhone = z
+export const contactPhone = z
   .string()
   .transform((value) => value.replace(/[\s()-]/g, ''))
   .pipe(

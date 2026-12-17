@@ -156,7 +156,7 @@ export class AuthService {
     }
     await limiter.succeeded(failureKey);
 
-    const access = await loadUserAccess(this.options.auth, user.id);
+    const access = await loadUserAccess(this.options.auth, this.options.app, user.id);
     if (!access)
       throw new AppError('INVALID_CREDENTIALS', 'The email address or password is not correct');
     if (needsAdminRules(access) && !this.options.config.allowAdminWithoutMfa) {
@@ -213,7 +213,7 @@ export class AuthService {
   async resolve(token: string): Promise<RequestAuth | undefined> {
     const row = await this.store.findByToken(token);
     if (!row) return undefined;
-    const user = await loadUserAccess(this.options.auth, row.user_id);
+    const user = await loadUserAccess(this.options.auth, this.options.app, row.user_id);
     const end = async (reason: RevokeReason) => {
       await this.store.revoke(row.id, reason);
       return undefined;
@@ -248,7 +248,7 @@ export class AuthService {
           roles: membership.roles,
         };
       } else {
-        // Membership or tenant suspended since: the session loses its tenant at once.
+        // Membership, tenant or distributor suspended since: the session loses its tenant at once.
         await this.store.setTenant(row.id, null, null);
       }
     }
