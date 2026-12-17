@@ -8,6 +8,7 @@
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "start:worker": "node dist/worker.js",
+    "start:worker:local": "node --env-file-if-exists=../../.env dist/worker.js",
     "start:local": "node --env-file-if-exists=../../.env dist/main.js",
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "vitest run",

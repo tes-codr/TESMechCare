@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { BodyText, Button, Notice, PageHeader, Panel, PasswordField } from '../components';
 import { ApiError, type SessionInfo, api, describeError } from './api';
+import { PASSWORD_HINT } from './NewPasswordFields';
 import { useSession } from './session';
 
 // My account (architecture 10, Access): change password, and see and end active sessions.
@@ -98,7 +99,7 @@ function PasswordPanel() {
             label="New password"
             name="newPassword"
             autoComplete="new-password"
-            description="At least 12 characters. Use three or four random words."
+            description={PASSWORD_HINT}
             value={next}
             onChange={setNext}
             required
@@ -204,6 +205,12 @@ export function AccountPage() {
   return (
     <Stack gap="lg" maw={720}>
       <PageHeader title="My account" description={`${me.user.name} · ${me.user.email}`} />
+      <Panel title="Email address" description="You sign in with this address.">
+        <BodyText>{me.user.email}</BodyText>
+        <BodyText dimmed size="sm">
+          It cannot be changed here yet. If it is wrong, ask your administrator.
+        </BodyText>
+      </Panel>
       <PasswordPanel />
       <SessionsPanel />
     </Stack>

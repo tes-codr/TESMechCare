@@ -58,6 +58,14 @@ export function describeError(error: unknown): string {
     }
     case 'MFA_REQUIRED':
       return 'This account needs two-step sign-in, which is not available yet. Contact TES support.';
+    case 'LINK_INVALID':
+      return 'This link has expired or was already used. Ask for a new one.';
+    case 'SIGN_IN_REQUIRED':
+      return 'Sign in with the invited email address to accept this invitation.';
+    case 'INVITATION_FOR_OTHER_ACCOUNT':
+      return 'This invitation is for a different email address. Sign out, then sign in with that address.';
+    case 'EMAIL_IN_USE_IN_TENANT':
+      return 'This email is already used in your company.';
     case 'UNAUTHENTICATED':
       return 'Your session has ended. Sign in again.';
     case 'ORIGIN_NOT_ALLOWED':

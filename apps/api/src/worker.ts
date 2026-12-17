@@ -3,7 +3,7 @@ import { AuthEmailKeyring } from './common/auth-email/keyring.js';
 import { smtpMailer } from './common/auth-email/mailer.js';
 import { AuthEmailProcessor } from './common/auth-email/processor.js';
 import { startAuthEmailWorker } from './common/auth-email/queue.js';
-import { createDbClient } from './common/db/prisma.js';
+import { createDbClient, databaseUrls } from './common/db/prisma.js';
 import { requireEnv } from './common/env.js';
 
 // The worker process (architecture 9: `worker` container). For now it runs the global
@@ -11,7 +11,8 @@ import { requireEnv } from './common/env.js';
 // from the environment; a missing one stops start-up with its name, never a value.
 
 const keyring = AuthEmailKeyring.fromEnv();
-const auth = createDbClient({ connectionString: requireEnv('DATABASE_AUTH_URL') });
+// DATABASE_AUTH_URL when deployed; locally and in tests, built like the API's (APP_ENV, LOCAL_DATABASE).
+const auth = createDbClient({ connectionString: databaseUrls().auth });
 const running = await startAuthEmailWorker({
   redisUrl: requireEnv('REDIS_URL'),
   processor: new AuthEmailProcessor({
@@ -31,5 +32,7 @@ const stop = async (): Promise<void> => {
   await auth.$disconnect();
   process.exit(0);
 };
+// Tests and scripts wait for this line.
+console.log('auth-email worker started');
 process.once('SIGTERM', () => void stop());
 process.once('SIGINT', () => void stop());

@@ -27,3 +27,20 @@ describe('App routes (M1-6)', () => {
     expect(at('/account')).toContain('Loading');
   });
 });
+
+describe('M1-8 screens', () => {
+  it.each([
+    ['/forgot-password', 'Reset your password', 'Send the link'],
+    ['/reset-password', 'Choose a new password', 'This link cannot be used'],
+    ['/accept-invitation', 'Accept your invitation', 'This invitation cannot be used'],
+  ])('%s renders its heading, and a page opened without a token says so', (path, heading, text) => {
+    const html = at(path);
+    expect(html).toContain(heading);
+    expect(html).toContain(text);
+    expect(html.match(/<h1/g)).toHaveLength(1);
+  });
+
+  it('sign-in links to the forgot-password screen', () => {
+    expect(at('/sign-in')).toContain('href="/forgot-password"');
+  });
+});

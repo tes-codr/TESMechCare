@@ -1,8 +1,11 @@
 import { Stack } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { AcceptInvitationPage } from './access/AcceptInvitationPage';
 import { AccountPage } from './access/AccountPage';
 import { ChooseOrganisationPage } from './access/ChooseOrganisationPage';
+import { ForgotPasswordPage } from './access/ForgotPasswordPage';
+import { ResetPasswordPage } from './access/ResetPasswordPage';
 import { SignInPage } from './access/SignInPage';
 import { api } from './access/api';
 import { RequireSession, homeFor, useSession } from './access/session';
@@ -73,6 +76,9 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/sign-in" element={<SignInPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
       <Route path="/choose-organisation" element={signedIn(<ChooseOrganisationPage />, false)} />
       <Route path="/account" element={signedIn(<AccountPage />)} />
       <Route path="/" element={signedIn(<HomePage />)} />

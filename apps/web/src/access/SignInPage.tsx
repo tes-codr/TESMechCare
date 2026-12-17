@@ -1,6 +1,6 @@
 import { Container, Stack } from '@mantine/core';
 import { type FormEvent, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import {
   BodyText,
   Button,
@@ -25,7 +25,8 @@ const NEXT_PATH: Record<SignInNext, string> = {
 export function SignInPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const notice = (location.state as { notice?: string } | null)?.notice;
+  const state = location.state as { notice?: string; invitationToken?: string } | null;
+  const notice = state?.notice;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
@@ -48,7 +49,15 @@ export function SignInPage() {
         password,
       });
       setPassword('');
-      void navigate(NEXT_PATH[next], { replace: true });
+      // Signed in to accept an invitation: back to it, with its token kept out of the URL.
+      if (state?.invitationToken) {
+        void navigate('/accept-invitation', {
+          replace: true,
+          state: { token: state.invitationToken },
+        });
+      } else {
+        void navigate(NEXT_PATH[next], { replace: true });
+      }
     } catch (caught) {
       setError(describeError(caught));
       setPassword('');
@@ -98,9 +107,8 @@ export function SignInPage() {
             </Stack>
           </form>
         </Panel>
-        <BodyText dimmed size="sm">
-          Forgot your password? Password reset arrives with invitations (M1-8). Until then, ask your
-          administrator.
+        <BodyText size="sm">
+          <Link to="/forgot-password">Forgot your password?</Link>
         </BodyText>
       </Stack>
     </Container>
