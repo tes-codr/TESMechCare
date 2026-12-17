@@ -615,8 +615,8 @@ describe('C7 and B4: sending and re-sending invitations', () => {
   });
 });
 
-describe('invitation sends are limited to 5 per membership per hour', () => {
-  it('the 6th send of one membership is RATE_LIMITED; another membership is not affected', async () => {
+describe('invitation sends are limited to 5 per membership per hour (counted only when allowed)', () => {
+  it('the 6th valid send of one membership is RATE_LIMITED; another membership is not affected', async () => {
     const membershipId = await addInvitedMember(pools, tenant, email(), ['engineer']);
     const statuses = [];
     for (let i = 0; i < 5; i++) statuses.push((await invite(membershipId)).status);
@@ -627,6 +627,49 @@ describe('invitation sends are limited to 5 per membership per hour', () => {
     expect(await openInvitations(membershipId)).toBe(1); // the 5th link still works
     const other = await addInvitedMember(pools, tenant, email(), ['engineer']);
     expect((await invite(other)).status).toBe(202);
+  });
+
+  it('refused attempts (missing permission, wrong scope) use none of the allowance', async () => {
+    const membershipId = await addInvitedMember(pools, tenant, email(), ['engineer']);
+    const engineer = await newUser(pools);
+    await addMember(pools, tenant, engineer, ['engineer']);
+    const eb = browser();
+    await eb.signIn(engineer.email, engineer.password);
+    const distributor = await newDistributor(pools, tenant);
+    const da = await newUser(pools);
+    const daMembership = await addInvitedMember(pools, tenant, da.email, ['distributor_admin'], {
+      kind: 'distributor',
+      distributorId: distributor,
+    });
+    expect((await invite(daMembership)).status).toBe(202);
+    const daBrowser = browser();
+    await daBrowser.signIn(da.email, da.password);
+    expect(
+      (
+        await accept(
+          (await latestEmailToken(pools, api.keyring, da.email, 'invitation')) ?? '',
+          {},
+          daBrowser,
+        )
+      ).status,
+    ).toBe(200);
+    await daBrowser.signIn(da.email, da.password);
+    for (let i = 0; i < 6; i++) {
+      expect((await invite(membershipId, eb)).body.code).toBe('PERMISSION_DENIED'); // missing permission
+      expect((await invite(membershipId, daBrowser)).status).toBe(404); // outside the distributor's scope
+    }
+    const valid = [];
+    for (let i = 0; i < 6; i++) valid.push((await invite(membershipId)).status);
+    expect(valid).toEqual([202, 202, 202, 202, 202, 429]);
+  });
+
+  it('an active membership keeps answering CONFLICT, never RATE_LIMITED', async () => {
+    const session = (await adminBrowser.call('GET', '/auth/me')).body['session'] as {
+      membershipId: string;
+    };
+    const codes = [];
+    for (let i = 0; i < 7; i++) codes.push((await invite(session.membershipId)).body.code);
+    expect(codes).toEqual(Array(7).fill('CONFLICT'));
   });
 });
 

@@ -101,10 +101,10 @@ export class InvitationSendLimiter {
       : memory;
   }
 
-  /** Counts a send for the membership; false once over the hourly limit. */
-  async take(membershipId: string): Promise<boolean> {
+  /** Counts a send for `<tenant>:<membership>`; false once over the hourly limit. */
+  async take(key: string): Promise<boolean> {
     try {
-      await this.sends.consume(`membership:${membershipId}`);
+      await this.sends.consume(key);
       return true;
     } catch (rejection) {
       if (rejection instanceof RateLimiterRes) return false;

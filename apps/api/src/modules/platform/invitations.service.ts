@@ -50,20 +50,17 @@ export class InvitationsService {
 
   async send(auth: RequestAuth, membershipId: string, requestId: string): Promise<void> {
     const access = tenantAccess(auth);
-    // At most 5 sends per membership per hour (D-072), counted before the transaction.
-    if (!(await this.sendLimiter.take(membershipId))) {
+    // Checks first (scope, roles, still invited), so a refused attempt uses no allowance; then
+    // the send is counted (5 per membership per hour, D-072) before the transaction, which
+    // repeats the checks under the row lock.
+    await withTenant(this.options.app, access.tenantId, (tx) =>
+      this.checkSendable(tx, auth, membershipId, false),
+    );
+    if (!(await this.sendLimiter.take(`${access.tenantId}:${membershipId}`))) {
       throw new AppError('RATE_LIMITED', 'This invitation was sent too often; try again later');
     }
     const outboxId = await withTenant(this.options.app, access.tenantId, async (tx) => {
-      const target = await this.lockInScope(tx, auth, membershipId);
-      const roles = await tx.$queryRaw<{ role: string }[]>`
-        SELECT role FROM app.membership_roles WHERE membership_id = ${target.id}::uuid`;
-      if (roles.some((r) => !canAssignRole(access.roles, r.role))) {
-        throw new AppError('PERMISSION_DENIED', 'Permission denied');
-      }
-      if (target.status !== 'invited' || target.user_id !== null) {
-        throw new AppError('CONFLICT', 'This person has already joined');
-      }
+      const target = await this.checkSendable(tx, auth, membershipId, true);
       await tx.$executeRaw`
         UPDATE app.invitations SET cancelled_at = now()
         WHERE membership_id = ${target.id}::uuid AND accepted_at IS NULL AND cancelled_at IS NULL`;
@@ -140,17 +137,44 @@ export class InvitationsService {
     }
   }
 
+  /** Scope, roles the caller may give, and still invited; with `lock`, the row is locked. */
+  private async checkSendable(
+    tx: Tx,
+    auth: RequestAuth,
+    membershipId: string,
+    lock: boolean,
+  ): Promise<TargetMembership> {
+    const access = tenantAccess(auth);
+    const target = await this.lockInScope(tx, auth, membershipId, lock);
+    const roles = await tx.$queryRaw<{ role: string }[]>`
+      SELECT role FROM app.membership_roles WHERE membership_id = ${target.id}::uuid`;
+    if (roles.some((r) => !canAssignRole(access.roles, r.role))) {
+      throw new AppError('PERMISSION_DENIED', 'Permission denied');
+    }
+    if (target.status !== 'invited' || target.user_id !== null) {
+      throw new AppError('CONFLICT', 'This person has already joined');
+    }
+    return target;
+  }
+
   /** The membership, locked, if the caller may act on it; otherwise NOT_FOUND (4.2: 404). */
   private async lockInScope(
     tx: Tx,
     auth: RequestAuth,
     membershipId: string,
+    lock = true,
   ): Promise<TargetMembership> {
     const access = tenantAccess(auth);
-    const rows = await tx.$queryRaw<TargetMembership[]>`
-      SELECT id::text AS id, contact_email::text AS contact_email, status, user_id::text AS user_id,
-             kind, distributor_id::text AS distributor_id
-      FROM app.memberships WHERE id = ${membershipId}::uuid FOR UPDATE`;
+    // With lock, the read itself takes the row lock, so the checks see the locked row.
+    const rows = lock
+      ? await tx.$queryRaw<TargetMembership[]>`
+          SELECT id::text AS id, contact_email::text AS contact_email, status, user_id::text AS user_id,
+                 kind, distributor_id::text AS distributor_id
+          FROM app.memberships WHERE id = ${membershipId}::uuid FOR UPDATE`
+      : await tx.$queryRaw<TargetMembership[]>`
+          SELECT id::text AS id, contact_email::text AS contact_email, status, user_id::text AS user_id,
+                 kind, distributor_id::text AS distributor_id
+          FROM app.memberships WHERE id = ${membershipId}::uuid`;
     const target = rows[0];
     const callers = await tx.$queryRaw<{ kind: string; distributor_id: string | null }[]>`
       SELECT kind, distributor_id::text AS distributor_id
