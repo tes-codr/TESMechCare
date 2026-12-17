@@ -128,7 +128,7 @@ describe('D-072: memberships', () => {
     }
   });
 
-  it('mc_app may set and change the phone; mc_auth and mc_lookup cannot read it', async () => {
+  it('mc_app may set and change the phone; mc_auth and mc_dispatch cannot read it; mc_lookup only for the first admin (M1-10)', async () => {
     const id = await membership(tenant, email(), '+919876543210');
     await inTenant(tenant, (c) =>
       c.query(`UPDATE app.memberships SET contact_phone = '+918765432109' WHERE id = $1`, [id]),
@@ -138,7 +138,8 @@ describe('D-072: memberships', () => {
               has_column_privilege('mc_lookup', 'app.memberships', 'contact_phone', 'SELECT') AS lookup,
               has_column_privilege('mc_dispatch', 'app.memberships', 'contact_phone', 'SELECT') AS platform`,
     );
-    expect(rows[0]).toEqual({ auth: false, lookup: false, platform: false });
+    // M1-10: platform_invite_first_admin (owned by mc_lookup) reads and sets the first admin's phone.
+    expect(rows[0]).toEqual({ auth: false, lookup: true, platform: false });
   });
 });
 

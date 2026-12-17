@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seedPlatformAdmin } from './testing/seed-helpers.js';
 import { testPools } from './testing/test-databases.js';
 
 // Schema review items 1 to 4 (D-043 to D-046), against the local PostgreSQL with the M1
@@ -46,37 +47,31 @@ const hash = (token: Buffer): Buffer => createHash('sha256').update(token).diges
 
 const tenantA = randomUUID();
 const tenantB = randomUUID();
-const adminMembershipA = randomUUID();
-const adminMembershipB = randomUUID();
+let adminMembershipA = '';
+let adminMembershipB = '';
 const userId = randomUUID();
 const inviteToken = randomBytes(32);
 const inviteTokenHash = hash(inviteToken);
 
 beforeAll(async () => {
-  // TES platform admin creates two tenants, each with an invited first admin (D-047).
-  await inTx(db.platform, {}, async (c) => {
-    for (const [tenantId, membershipId, name] of [
-      [tenantA, adminMembershipA, 'Tenant A'],
-      [tenantB, adminMembershipB, 'Tenant B'],
+  // TES platform admin creates two tenants, each with an invited first admin (D-047), through
+  // platform_invite_first_admin, the only way since M1-10.
+  const tesAdmin = await seedPlatformAdmin(db);
+  await inTx(db.platform, { 'app.user_id': tesAdmin }, async (c) => {
+    for (const [tenantId, name, email, tokenHash] of [
+      // The invitation email matches the user who will accept it (D-062).
+      [tenantA, 'Tenant A', `user-${userId}@example.test`, inviteTokenHash],
+      [tenantB, 'Tenant B', `admin-${tenantB}@example.test`, hash(randomBytes(32))],
     ] as const) {
       await c.query('INSERT INTO app.tenants (id, name) VALUES ($1, $2)', [tenantId, name]);
-      await c.query(
-        `INSERT INTO app.memberships (id, tenant_id, display_name, contact_email, kind, status)
-         VALUES ($1, $2, 'First Admin', $3, 'staff', 'invited')`,
-        [membershipId, tenantId, `admin-${membershipId}@example.test`],
+      const { rows } = await c.query<{ membership_id: string }>(
+        `SELECT membership_id FROM app.platform_invite_first_admin($1, 'First Admin', $2, NULL, $3,
+           now() + interval '1 day')`,
+        [tenantId, email, tokenHash],
       );
-      await c.query(
-        `INSERT INTO app.membership_roles (tenant_id, membership_id, membership_kind, role)
-         VALUES ($1, $2, 'staff', 'tenant_admin')`,
-        [tenantId, membershipId],
-      );
+      if (tenantId === tenantA) adminMembershipA = rows[0]?.membership_id ?? '';
+      else adminMembershipB = rows[0]?.membership_id ?? '';
     }
-    await c.query(
-      `INSERT INTO app.invitations (tenant_id, membership_id, email, token_hash, expires_at)
-       VALUES ($1, $2, $3, $4, now() + interval '1 day')`,
-      // The invitation email matches the user who will accept it (D-062).
-      [tenantA, adminMembershipA, `user-${userId}@example.test`, inviteTokenHash],
-    );
   });
 
   // The invited person signs up (identity data is mc_auth only, D-048).

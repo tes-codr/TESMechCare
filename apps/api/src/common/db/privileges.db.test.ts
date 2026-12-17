@@ -28,6 +28,15 @@ const SECURITY_DEFINER_ALLOW_LIST = [
     grantees: ['mc_auth', 'mc_lookup'],
   },
   {
+    // M1-10: the only way to invite (or re-invite) a tenant's first admin.
+    schema: 'app',
+    signature:
+      'platform_invite_first_admin(p_tenant_id uuid, p_display_name text, p_email text, p_contact_phone text, p_token_hash bytea, p_expires_at timestamp with time zone)',
+    owner: 'mc_lookup',
+    config: ['search_path=pg_catalog, app, pg_temp'],
+    grantees: ['mc_lookup', 'mc_platform'],
+  },
+  {
     schema: 'app',
     signature: 'platform_read_tenant_audit(p_tenant_id uuid, p_reason text, p_limit integer)',
     owner: 'mc_lookup',

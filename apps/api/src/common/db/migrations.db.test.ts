@@ -57,6 +57,20 @@ describe('Prisma Migrate keeps every database rule', { timeout: 180_000 }, () =>
     expect(snap['constraints']?.length).toBeGreaterThan(50);
   });
 
+  it('M1-10: the platform_first_admin policies are gone; mc_lookup has the first-admin policies', async () => {
+    const snap = (await snapshot()) as Record<string, { tablename: string; policyname: string }[]>;
+    const names = (snap['policies'] ?? []).map((p) => `${p.tablename}.${p.policyname}`);
+    expect(names.filter((n) => n.endsWith('.platform_first_admin'))).toEqual([]);
+    expect(names.filter((n) => n.includes('lookup_first_admin')).sort()).toEqual([
+      'invitations.lookup_first_admin_cancel',
+      'invitations.lookup_first_admin_insert',
+      'membership_roles.lookup_first_admin_insert',
+      'membership_roles.lookup_first_admin_read',
+      'memberships.lookup_first_admin_insert',
+      'memberships.lookup_first_admin_update',
+    ]);
+  });
+
   it('`migrate deploy` with nothing pending changes nothing', async () => {
     const before = await snapshot();
     const output = prisma({}, 'migrate', 'deploy');

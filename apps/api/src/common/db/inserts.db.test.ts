@@ -66,12 +66,10 @@ describe('insertMembership (D-066)', () => {
     ).rejects.toThrow(/row-level security/);
   });
 
-  it('as mc_platform: inserts a first admin, which the policy requires to be invited', async () => {
-    const id = await platform.$transaction((tx) => insertMembership(tx, newMember(f.tenantB)));
-    const row = await withTenant(app, f.tenantB, (tx) =>
-      tx.memberships.findUnique({ where: { id } }),
-    );
-    expect(row).toMatchObject({ status: 'invited', user_id: null });
+  it('as mc_platform: refused; the first admin is invited only through platform_invite_first_admin (M1-10)', async () => {
+    await expect(
+      platform.$transaction((tx) => insertMembership(tx, newMember(f.tenantB))),
+    ).rejects.toThrow(/permission denied/);
   });
 });
 
