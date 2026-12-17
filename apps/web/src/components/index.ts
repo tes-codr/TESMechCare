@@ -3,7 +3,9 @@
 export { AppLayout, MAIN_ID, type AppLayoutProps, type NavItem } from './AppLayout';
 export { AppProviders } from './AppProviders';
 export { Button, type ButtonProps, type ButtonVariant } from './Button';
+export { Notice, type NoticeTone } from './Notice';
 export { PageHeader } from './PageHeader';
+export { BodyText, Panel } from './Panel';
 export { STATUSES, StatusBadge, type StatusTone } from './StatusBadge';
 export {
   PasswordField,

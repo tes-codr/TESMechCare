@@ -54,6 +54,9 @@ const signedIn = (request: Request): RequestAuth => {
   return request.auth;
 };
 const requestId = (request: Request): string => request.requestId ?? 'unknown';
+/** IPv4 clients reached over IPv6 sockets appear as ::ffff:a.b.c.d; store and count them plainly. */
+export const clientIp = (ip: string | undefined): string | null =>
+  ip === undefined ? null : ip.replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/, '$1');
 
 @Controller('auth')
 export class AuthController {
@@ -77,7 +80,7 @@ export class AuthController {
     const result = await this.auth.signIn({
       email,
       password,
-      ip: request.ip ?? null,
+      ip: clientIp(request.ip),
       userAgent: typeof userAgent === 'string' ? userAgent : null,
       sessionToken: sessionTokenFrom(request),
       deviceToken:

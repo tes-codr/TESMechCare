@@ -15,6 +15,8 @@ Verified in step 4 (Node 24, pnpm 12.29.0 through corepack, Docker Desktop runni
 - Database tests (runs only against `machinecare_test`; needs its migrations applied, and Redis and Mailpit running for the auth email tests): `pnpm test:db`
 - Worker (auth email queue; needs `DATABASE_AUTH_URL`, `REDIS_URL`, `AUTH_EMAIL_KEYS`, SMTP settings): `pnpm --filter @machinecare/api build && pnpm --filter @machinecare/api start:worker`
 - Build: `pnpm --filter @machinecare/api build`, `pnpm --filter @machinecare/web build`
+- Run the API locally (Node reads the repo's `.env`): `pnpm --filter @machinecare/api build && pnpm --filter @machinecare/api start:local`; the web app: `pnpm --filter @machinecare/web dev` (proxies `/api` to 127.0.0.1:3000)
+- Playwright journeys (built API and web app, seeded test database; starts both servers itself): `pnpm --filter @machinecare/api seed machinecare_test`, then `pnpm --filter @machinecare/web e2e`, then `pnpm --filter @machinecare/web e2e:check` (fails if a seed password appears in any Playwright output). Browser, once: `pnpm --filter @machinecare/web exec playwright install chromium`
 - Prisma Client: `pnpm --filter @machinecare/api generate` (also run by build, typecheck and test:db)
 - Migrate the local development database: `pnpm --filter @machinecare/api migrate:deploy`
 - Migrate the local test database: `pnpm --filter @machinecare/api migrate:deploy:test`

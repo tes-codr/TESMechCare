@@ -17,12 +17,14 @@ export interface AppLayoutProps {
   /** The tenant the session is working in; absent for TES admin screens. */
   tenantName?: string;
   navItems: NavItem[];
+  /** Shown at the right of the header, such as a sign-out button. */
+  headerActions?: ReactNode;
   children: ReactNode;
 }
 
 export const MAIN_ID = 'main-content';
 
-export function AppLayout({ tenantName, navItems, children }: AppLayoutProps) {
+export function AppLayout({ tenantName, navItems, headerActions, children }: AppLayoutProps) {
   const [opened, { toggle, close }] = useDisclosure(false);
   return (
     <AppShell
@@ -45,12 +47,15 @@ export function AppLayout({ tenantName, navItems, children }: AppLayoutProps) {
             />
             <Text fw={700}>MachineCare</Text>
           </Group>
-          {tenantName !== undefined && (
-            <Text size="sm" c="dimmed" truncate>
-              <VisuallyHidden>Organisation: </VisuallyHidden>
-              {tenantName}
-            </Text>
-          )}
+          <Group gap="sm" wrap="nowrap">
+            {tenantName !== undefined && (
+              <Text size="sm" c="dimmed" truncate>
+                <VisuallyHidden>Organisation: </VisuallyHidden>
+                {tenantName}
+              </Text>
+            )}
+            {headerActions}
+          </Group>
         </Group>
       </AppShell.Header>
       <AppShell.Navbar p="xs" aria-label="Main navigation" component="nav">

@@ -1,6 +1,6 @@
 # MachineCare V1: Architecture
 
-Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-069).
+Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-070).
 **Schema:** M1's tables are created by one migration, `20261216120000_m1_platform`, reviewed and approved (D-064). It is frozen since 17-Dec-2026 (D-062): it is never edited, and every schema change, including changes to M1 tables, is a new migration. M2 to M6 tables are approved in principle. Each milestone creates its own migration, and the SQL is shown and approved before it is run.
 
 Contents: 1 Overview · 2 Modules · 3 Database schema · 4 Access rules · 5 API · 6 Background jobs · 7 Files · 8 Security · 9 Deployment and operations · 10 Screens · 11 Trade-offs · 12 Dependencies · 13 Milestone gates
@@ -448,7 +448,7 @@ Files are `not_scanned`, labelled "Not scanned yet". Only signed-in tenant staff
 | Rule | Detail |
 |---|---|
 | Credentials | Argon2id password hashes and AES-256-GCM-encrypted TOTP secrets in `user_identities`. No own cryptography |
-| Session cookie | Random 256-bit token, stored hashed; `Secure`, `HttpOnly`, `SameSite=Lax`. State-changing requests also check `Origin` |
+| Session cookie | Random 256-bit token, stored hashed, in `__Host-mc_session`; a device cookie `__Host-mc_device` (400 days). Both `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. Every state-changing request, sign-in included, must carry `Origin` equal to `APP_URL`. Sign-in always makes a new token and ends the browser's earlier session; re-authentication rotates it (D-070) |
 | Session limits (platform settings) | TES admins and tenant admins: 12 h idle, 7 days maximum. Everyone else: 7 days idle, 30 days maximum. The strictest limit across all the user's active roles and memberships applies; recalculated on sign-in, tenant switch and role change |
 | MFA | Required for TES and tenant admins, optional for others. Asked on a new device and every 30 days on a known one |
 | MFA recovery (D-050) | Ten one-time recovery codes, shown once, stored hashed. A TES admin can reset a tenant admin's MFA after an identity check, with a reason and an audit entry. A TES admin's MFA reset needs a second TES admin to approve; when only one active TES admin exists, the TES admin command (8.3) is the only way to reset it. Other users use recovery codes, otherwise the TES-admin reset. Every MFA reset ends all the user's sessions and emails the user |
@@ -462,9 +462,10 @@ Files are `not_scanned`, labelled "Not scanned yet". Only signed-in tenant staff
 
 | Rule | Detail |
 |---|---|
+| Same failure for everyone (D-070) | An unknown email, a wrong password, a deactivated user and a user without a password get the same response after one Argon2 check (a dummy hash when there is none). At most 4 checks run at once per process |
 | Passwords | At least 12 characters, up to 256; pasting and password managers allowed; no complexity rules or forced rotation |
 | Breach check | Only the first 5 characters of the SHA-1 hash are sent to the Pwned Passwords range API; matching is local. If unavailable, the password is allowed and the event logged |
-| Rate limits | Sign-in, password reset and MFA verification limited per account and per IP, with growing delays and a temporary lock. Counters in Redis via `rate-limiter-flexible`; if Redis is down, an in-memory limiter takes over in each process. Limits are never switched off. Failed attempts are audited |
+| Rate limits | Sign-in, password reset and MFA verification limited per account and per IP, with growing delays and a temporary lock. Counters in Redis via `rate-limiter-flexible`; if Redis is down, an in-memory limiter takes over in each process. Limits are never switched off. Failed attempts are audited Defaults (platform setting `signInLimits`, to confirm): 5 failures per account, 30 attempts per IP address per 15 minutes; locks of 5, 10, then 15 minutes, never longer. Account keys are hashes of the normalised email. Client addresses come from `X-Forwarded-For` only when the connecting address is in `TRUSTED_PROXIES` (D-070) |
 | Password reset | Same response whether or not the email exists. Links work once and expire after 30 minutes (platform setting) |
 | Tokens at rest (D-049) | Reset, invitation and email-change tokens are stored only as hashes. The raw token exists only encrypted in `auth_email_outbox`, is sent through a separate global `auth-email` queue whose jobs carry only the row ID, and is removed after sending, on expiry and on final failure. Links carry the token in the URL fragment, which browsers never send to a server. `mc_auth` writes sign-in audit events with no tenant |
 | Sign-in email delivery (D-069) | **At least once.** A worker that crashes after sending but before recording leaves the row claimed; when the 2-minute claim runs out, the row is sent again. The same link can therefore arrive twice. That is safe, because every link works once and a used or expired link is refused |

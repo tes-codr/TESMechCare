@@ -78,7 +78,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.test.{ts,tsx}'],
+    files: ['**/*.test.{ts,tsx}', '**/*.spec.ts'],
     rules: { 'no-restricted-syntax': ['error', ...testSkipBan] },
   },
   {

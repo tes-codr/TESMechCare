@@ -72,6 +72,28 @@ jobs:
             pnpm exec vitest run --config vitest.db.config.ts src/common/db/parallel-isolation.db.test.ts
           done
 
+      - name: Install the Playwright browser (version pinned by @playwright/test)
+        run: pnpm --filter @machinecare/web exec playwright install --with-deps chromium
+
+      - name: Build the API and web app, seed the test database
+        run: |
+          pnpm --filter @machinecare/api build
+          pnpm --filter @machinecare/web build
+          pnpm --filter @machinecare/api seed machinecare_test
+
+      - name: Playwright journeys (M1-6)
+        # Traces, video and failure screenshots are off; the console output is kept for the
+        # next step, which fails if a seed password appears anywhere.
+        working-directory: apps/web
+        run: |
+          set -o pipefail
+          pnpm e2e 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+
+      - name: Check Playwright output holds no seed password
+        if: always()
+        working-directory: apps/web
+        run: pnpm e2e:check "$RUNNER_TEMP/e2e.log"
+
       - name: Container status on failure
         # Status only: container logs could include SQL from the roles bootstrap.
         if: failure()

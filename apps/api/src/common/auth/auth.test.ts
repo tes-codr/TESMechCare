@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { allowsSignInWithoutMfa, appEnv, loadAppConfig } from '../config/app-config.js';
+import { clientIp } from './auth.controller.js';
 import { checkBreachedPassword } from './breach-check.js';
 import { ConcurrencyGate } from './concurrency-gate.js';
 import { SESSION_COOKIE, cookieHeader, parseCookies } from './cookies.js';
@@ -130,5 +131,14 @@ describe('rule 8: breached-password check', () => {
       throw new Error('network down');
     }) as typeof fetch;
     expect(await checkBreachedPassword('p', { url: 'x/', fetch: failing })).toBe('unavailable');
+  });
+});
+
+describe('client addresses', () => {
+  it('stores and counts IPv4 clients plainly, whatever socket they came through', () => {
+    expect(clientIp('::ffff:10.1.2.3')).toBe('10.1.2.3');
+    expect(clientIp('10.1.2.3')).toBe('10.1.2.3');
+    expect(clientIp('2001:db8::1')).toBe('2001:db8::1');
+    expect(clientIp(undefined)).toBeNull();
   });
 });
