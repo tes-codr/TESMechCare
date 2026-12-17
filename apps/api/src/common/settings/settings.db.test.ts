@@ -147,7 +147,7 @@ describe('platform settings (M1-5 c)', () => {
       reauthenticationMinutes: 5,
       signInLimits: {
         accountFailures: 5,
-        ipAttempts: 30,
+        ipFailures: 50,
         windowMinutes: 15,
         lockMinutes: [5, 10, 15],
       },

@@ -104,8 +104,7 @@ Built first in M6, in this order, before any production use or real customer dat
 ## Known issues
 - Decide how long sent and failed `auth_email_outbox` rows are kept. They hold email addresses, and no role may delete them today, so they stay forever. Needs a retention period and a clean-up job (with a role that may delete only old finished rows) before the pilot.
 - Until MFA (M1-7, now in M6), TES admins and tenant admins can sign in only where `APP_ENV` is local, test or ci, or on staging with `ALLOW_ADMIN_WITHOUT_MFA=true` (D-071); production always refuses them.
-- Each deployment behind a load balancer must set `TRUSTED_PROXIES` to the balancer's addresses, or every client counts as the balancer's address for per-IP limits (D-070 7).
-- The sign-in limit values (D-070 7) are defaults to confirm: 5 failures per account, 30 attempts per IP address, per 15 minutes, locks of 5, 10 and 15 minutes.
+- `TRUSTED_PROXIES` is now required on staging and production (the app refuses to start without it), but nothing checks that its value matches the real load balancer. Set it with each deployment; a wrong value makes every client count as one address.
 - The emergency key-rotation command (architecture 8.2) is written as steps only; it is built in M1-8 with invitations and resets.
 - `bullmq` 6.7.15 depends on `node-abort-controller` 3.1.1, which is marked deprecated. It is a transitive dependency; check again when `bullmq` is next updated.
 - The settings schemas (M1-5 c) live in `apps/api/src/common/settings/schemas.ts`, not `packages/shared` as architecture 3.3 says. `packages/shared` is TypeScript source with imports that have no file extension, which the compiled API cannot load. Move the schemas when the settings screens arrive (M1-10, M1-11) and the shared package is given a build or `.js` import paths.

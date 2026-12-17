@@ -47,6 +47,32 @@ function allowFlag(env: NodeJS.ProcessEnv, appEnvironment: AppEnv): boolean {
   return flag;
 }
 
+/**
+ * TRUSTED_PROXIES (D-070): proxy addresses or CIDR ranges whose X-Forwarded-For is believed.
+ * "none" trusts no proxy. On staging and production it must be set, so a deployment behind a
+ * load balancer cannot start with every client counted as the balancer's address.
+ */
+function trustedProxies(env: NodeJS.ProcessEnv, environment: AppEnv): string[] {
+  const raw = (env['TRUSTED_PROXIES'] ?? '').trim();
+  if (raw === '') {
+    if (environment === 'staging' || environment === 'production') {
+      throw new Error(
+        'TRUSTED_PROXIES must be set when APP_ENV is staging or production (a missing or unknown APP_ENV counts as production): list the proxy addresses, or "none"',
+      );
+    }
+    return [];
+  }
+  const entries = raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (entries.includes('none')) {
+    if (entries.length > 1) throw new Error('TRUSTED_PROXIES cannot mix "none" with addresses');
+    return [];
+  }
+  return entries;
+}
+
 export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const appUrl = env['APP_URL'];
   if (!appUrl) throw new Error('Missing environment variable APP_URL');
@@ -56,10 +82,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     appEnv: environment,
     appOrigin: new URL(appUrl).origin,
-    trustedProxies: (env['TRUSTED_PROXIES'] ?? '')
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter((entry) => entry.length > 0),
+    trustedProxies: trustedProxies(env, environment),
     allowAdminWithoutMfa,
     warnings:
       environment === 'staging' && allowAdminWithoutMfa

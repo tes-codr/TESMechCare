@@ -30,7 +30,7 @@ beforeAll(async () => {
   // Small limits so the tests reach them quickly; restored afterwards.
   restoreLimits = await useSignInLimits(pools, {
     accountFailures: 3,
-    ipAttempts: 10,
+    ipFailures: 10,
     windowMinutes: 15,
     lockMinutes: [1, 2, 15],
   });
@@ -199,7 +199,7 @@ describe('rule 6: limits per account and per IP address; locks at most 15 minute
   it('never sets a lock longer than 15 minutes', () => {
     const parse = (lockMinutes: number[]) =>
       platformSettingsSchema.safeParse({
-        signInLimits: { accountFailures: 5, ipAttempts: 30, windowMinutes: 15, lockMinutes },
+        signInLimits: { accountFailures: 5, ipFailures: 30, windowMinutes: 15, lockMinutes },
       }).success;
     expect(parse([5, 10, 15])).toBe(true);
     expect(parse([5, 16])).toBe(false);

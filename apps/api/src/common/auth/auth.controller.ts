@@ -131,7 +131,12 @@ export class AuthController {
   ): Promise<void> {
     const { password } = reauthBody.parse(body);
     const auth = signedIn(request);
-    const token = await this.auth.reauthenticate(auth, password, requestId(request));
+    const token = await this.auth.reauthenticate(
+      auth,
+      password,
+      clientIp(request.ip),
+      requestId(request),
+    );
     const remaining = (auth.absoluteExpiresAt.getTime() - Date.now()) / 1_000;
     response.setHeader('Set-Cookie', cookieHeader(SESSION_COOKIE, token, remaining));
   }
@@ -149,6 +154,7 @@ export class AuthController {
       signedIn(request),
       currentPassword,
       newPassword,
+      clientIp(request.ip),
       requestId(request),
     );
     response.setHeader('Set-Cookie', clearCookieHeader(SESSION_COOKIE));

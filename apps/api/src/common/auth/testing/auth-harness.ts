@@ -137,7 +137,8 @@ export async function startAuthApp(
   const config = loadAppConfig({
     APP_ENV: options.appEnv ?? 'test',
     APP_URL: ORIGIN,
-    TRUSTED_PROXIES: (options.trustedProxies ?? ['127.0.0.1', '::1', '::ffff:127.0.0.1']).join(','),
+    TRUSTED_PROXIES:
+      (options.trustedProxies ?? ['127.0.0.1', '::1', '::ffff:127.0.0.1']).join(',') || 'none',
     ...(options.allowAdminWithoutMfa !== undefined && {
       ALLOW_ADMIN_WITHOUT_MFA: String(options.allowAdminWithoutMfa),
     }),

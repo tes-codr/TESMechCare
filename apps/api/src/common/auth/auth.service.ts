@@ -19,6 +19,7 @@ import {
   type SignInLimits,
   accountKeyForEmail,
   accountKeyForUser,
+  deviceKey,
 } from './sign-in-limiter.js';
 import {
   type UserAccess,
@@ -105,16 +106,9 @@ export class AuthService {
 
   async signIn(request: SignInRequest): Promise<SignInResult> {
     const limiter = this.limiterFor((await this.platformSettings()).signInLimits);
-    const ipKey = request.ip ?? 'unknown';
-    const ipLimit = await limiter.attemptFromIp(ipKey);
-    if (!ipLimit.allowed) {
-      if (ipLimit.lockedNow)
-        await this.record(null, 'auth.sign_in_locked', { by: 'ip_address' }, request.requestId);
-      throw this.rateLimited(ipLimit);
-    }
-    const accountKey = accountKeyForEmail(request.email);
-    const accountLimit = await limiter.accountLocked(accountKey);
-    if (!accountLimit.allowed) throw this.rateLimited(accountLimit);
+    const ip = request.ip ?? 'unknown';
+    const ipState = await limiter.ipLocked(ip);
+    if (!ipState.allowed) throw this.rateLimited(ipState);
 
     const email = normaliseEmail(request.email);
     const found = await this.options.auth.$queryRaw<
@@ -125,25 +119,35 @@ export class AuthService {
       LEFT JOIN app.user_identities i ON i.user_id = u.id AND i.kind = 'password'
       WHERE u.email = ${email}::app.citext`;
     const user = found[0];
+    // A browser this user signed in from before has its own failure count, so an account lock
+    // caused by someone else does not keep the user out of their own browser (D-070).
+    const knownDevice = await this.store.knownDevice(user?.id ?? null, request.deviceToken);
+    const failureKey = knownDevice ? deviceKey(knownDevice) : accountKeyForEmail(request.email);
+    const keyState = await limiter.locked(failureKey);
+    if (!keyState.allowed) throw this.rateLimited(keyState);
+
     const passwordMatches = await this.verifier.verify(
       user?.password_hash ?? null,
       request.password,
     );
-
     if (!user || !passwordMatches || user.status !== 'active') {
-      const failure = await limiter.accountFailed(accountKey);
+      const failure = await limiter.failed(failureKey);
+      const ipFailure = await limiter.ipFailed(ip);
       if (user) await this.record(user.id, 'auth.sign_in_failed', undefined, request.requestId);
       if (failure.lockedNow) {
         await this.record(
           user?.id ?? null,
           'auth.sign_in_locked',
-          { by: 'account' },
+          { by: knownDevice ? 'device' : 'account' },
           request.requestId,
         );
       }
+      if (ipFailure.lockedNow) {
+        await this.record(null, 'auth.sign_in_locked', { by: 'ip_address' }, request.requestId);
+      }
       throw new AppError('INVALID_CREDENTIALS', 'The email address or password is not correct');
     }
-    await limiter.accountSucceeded(accountKey);
+    await limiter.succeeded(failureKey);
 
     const access = await loadUserAccess(this.options.auth, user.id);
     if (!access)
@@ -310,8 +314,13 @@ export class AuthService {
   }
 
   /** Password again (rule 2): a new token for this session, and re-authenticated for a while. */
-  async reauthenticate(auth: RequestAuth, password: string, requestId: string): Promise<string> {
-    await this.checkOwnPassword(auth, password, requestId);
+  async reauthenticate(
+    auth: RequestAuth,
+    password: string,
+    ip: string | null,
+    requestId: string,
+  ): Promise<string> {
+    await this.checkOwnPassword(auth, password, ip, requestId);
     const token = await this.store.rotate(auth.sessionId, true);
     await this.record(auth.userId, 'auth.reauthenticate', undefined, requestId, auth.sessionId);
     return token;
@@ -322,6 +331,7 @@ export class AuthService {
     auth: RequestAuth,
     currentPassword: string,
     newPassword: string,
+    ip: string | null,
     requestId: string,
   ): Promise<void> {
     const length = [...newPassword].length;
@@ -333,7 +343,7 @@ export class AuthService {
         },
       ]);
     }
-    await this.checkOwnPassword(auth, currentPassword, requestId);
+    await this.checkOwnPassword(auth, currentPassword, ip, requestId);
     // Network call, outside any transaction, with a short timeout (rule 8).
     const breach = await checkBreachedPassword(newPassword, {
       url: this.options.pwnedPasswordsUrl,
@@ -393,20 +403,25 @@ export class AuthService {
 
   // --- helpers --------------------------------------------------------------------------
 
+  /** Re-authentication and password change: limited per user and per IP address like sign-in. */
   private async checkOwnPassword(
     auth: RequestAuth,
     password: string,
+    ip: string | null,
     requestId: string,
   ): Promise<void> {
     const limiter = this.limiterFor(auth.user.settings.signInLimits);
     const key = accountKeyForUser(auth.userId);
-    const locked = await limiter.accountLocked(key);
+    const ipState = await limiter.ipLocked(ip ?? 'unknown');
+    if (!ipState.allowed) throw this.rateLimited(ipState);
+    const locked = await limiter.locked(key);
     if (!locked.allowed) throw this.rateLimited(locked);
     const rows = await this.options.auth.$queryRaw<{ password_hash: string }[]>`
       SELECT password_hash FROM app.user_identities
       WHERE user_id = ${auth.userId}::uuid AND kind = 'password'`;
     if (!(await this.verifier.verify(rows[0]?.password_hash ?? null, password))) {
-      const failure = await limiter.accountFailed(key);
+      const failure = await limiter.failed(key);
+      const ipFailure = await limiter.ipFailed(ip ?? 'unknown');
       await this.record(
         auth.userId,
         'auth.reauthenticate_failed',
@@ -417,9 +432,12 @@ export class AuthService {
       if (failure.lockedNow) {
         await this.record(auth.userId, 'auth.sign_in_locked', { by: 'account' }, requestId);
       }
+      if (ipFailure.lockedNow) {
+        await this.record(null, 'auth.sign_in_locked', { by: 'ip_address' }, requestId);
+      }
       throw new AppError('INVALID_CREDENTIALS', 'The password is not correct');
     }
-    await limiter.accountSucceeded(key);
+    await limiter.succeeded(key);
   }
 
   private async platformSettings() {

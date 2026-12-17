@@ -34,6 +34,31 @@ async function signInElsewhere() {
   return elsewhere;
 }
 
+// After every test, end every session of the seed user, including ones left by earlier runs,
+// so the journeys never leave signed-in sessions behind (Part A 5).
+test.afterEach(async () => {
+  const cleanup = await request.newContext({
+    baseURL: ORIGIN,
+    extraHTTPHeaders: { origin: ORIGIN },
+  });
+  const signedIn = await cleanup.post('/api/v1/auth/sign-in', {
+    data: { email: CONSULTANT, password: seedPassword('SEED_USER_PASSWORD') },
+  });
+  expect(signedIn.status()).toBe(200);
+  const list = async () =>
+    (await (await cleanup.get('/api/v1/auth/sessions')).json()) as {
+      id: string;
+      current: boolean;
+    }[];
+  for (const session of (await list()).filter((s) => !s.current)) {
+    expect((await cleanup.delete(`/api/v1/auth/sessions/${session.id}`)).status()).toBe(204);
+  }
+  expect(await list()).toEqual([expect.objectContaining({ current: true })]);
+  expect((await cleanup.post('/api/v1/auth/sign-out')).status()).toBe(204);
+  expect((await cleanup.get('/api/v1/auth/me')).status()).toBe(401);
+  await cleanup.dispose();
+});
+
 test('sign in, choose an organisation, and sign out another session', async ({ page }) => {
   const elsewhere = await signInElsewhere();
 

@@ -5,7 +5,7 @@ import { clientIp } from './auth.controller.js';
 import { checkBreachedPassword } from './breach-check.js';
 import { ConcurrencyGate } from './concurrency-gate.js';
 import { SESSION_COOKIE, cookieHeader, parseCookies } from './cookies.js';
-import { accountKeyForEmail } from './sign-in-limiter.js';
+import { accountKeyForEmail, ipBucket } from './sign-in-limiter.js';
 import { TOKEN_FORMAT, hashToken, newToken } from './tokens.js';
 
 // M1-6 building blocks without a database.
@@ -39,7 +39,7 @@ describe('rule 1: the Argon2 gate limits checks running at once', () => {
 
 describe('D-071: admin sign-in without MFA, by environment', () => {
   const config = (env: Record<string, string>) =>
-    loadAppConfig({ APP_URL: 'http://x.test', ...env });
+    loadAppConfig({ APP_URL: 'http://x.test', TRUSTED_PROXIES: 'none', ...env });
 
   it('local, test and ci: allowed, with or without the flag', () => {
     for (const APP_ENV of ['local', 'test', 'ci']) {
@@ -195,5 +195,72 @@ describe('client addresses', () => {
     expect(clientIp('10.1.2.3')).toBe('10.1.2.3');
     expect(clientIp('2001:db8::1')).toBe('2001:db8::1');
     expect(clientIp(undefined)).toBeNull();
+  });
+});
+
+describe('Part A 3: TRUSTED_PROXIES must be set on staging and production', () => {
+  const config = (env: Record<string, string>) =>
+    loadAppConfig({ APP_URL: 'http://x.test', ...env });
+
+  it('refuses to start on staging, production or a missing APP_ENV when it is missing or empty', () => {
+    for (const env of [
+      { APP_ENV: 'staging' },
+      { APP_ENV: 'production' },
+      {},
+      { APP_ENV: 'prod' },
+    ]) {
+      for (const value of [undefined, '', '  ']) {
+        const withValue = value === undefined ? env : { ...env, TRUSTED_PROXIES: value };
+        expect(() => config(withValue)).toThrow(
+          /TRUSTED_PROXIES must be set when APP_ENV is staging or production/,
+        );
+      }
+    }
+  });
+
+  it('allows "none", which trusts no proxy, and a list of addresses', () => {
+    expect(config({ APP_ENV: 'production', TRUSTED_PROXIES: 'none' }).trustedProxies).toEqual([]);
+    expect(config({ APP_ENV: 'staging', TRUSTED_PROXIES: ' none ' }).trustedProxies).toEqual([]);
+    expect(
+      config({ APP_ENV: 'production', TRUSTED_PROXIES: '10.0.0.0/8,10.1.2.3' }).trustedProxies,
+    ).toEqual(['10.0.0.0/8', '10.1.2.3']);
+  });
+
+  it('refuses "none" mixed with addresses', () => {
+    expect(() => config({ APP_ENV: 'production', TRUSTED_PROXIES: 'none,10.0.0.1' })).toThrow(
+      /cannot mix/,
+    );
+  });
+
+  it('local, test and ci may leave it out: no proxy is trusted', () => {
+    for (const APP_ENV of ['local', 'test', 'ci'])
+      expect(config({ APP_ENV }).trustedProxies).toEqual([]);
+  });
+});
+
+describe('Part A 2: IP addresses for the IP limit', () => {
+  it('counts IPv4 addresses one by one', () => {
+    expect(ipBucket('10.1.2.3')).toBe('10.1.2.3');
+    expect(ipBucket('10.1.2.4')).not.toBe(ipBucket('10.1.2.3'));
+  });
+
+  it('counts IPv6 addresses by /64, however they are written', () => {
+    const bucket = '2001:db8:1:2::/64';
+    for (const ip of [
+      '2001:db8:1:2::1',
+      '2001:0db8:0001:0002:ffff:ffff:ffff:ffff',
+      '2001:db8:1:2:0:0:0:abcd',
+      '2001:db8:1:2::1%eth0',
+    ]) {
+      expect(ipBucket(ip)).toBe(bucket);
+    }
+    expect(ipBucket('2001:db8:1:3::1')).toBe('2001:db8:1:3::/64');
+    expect(ipBucket('::1')).toBe('0:0:0:0::/64');
+    expect(ipBucket('2001:db8::1.2.3.4')).toBe('2001:db8:0:0::/64');
+  });
+
+  it('leaves anything it cannot read as it is', () => {
+    expect(ipBucket('unknown')).toBe('unknown');
+    expect(ipBucket('1::2::3')).toBe('1::2::3');
   });
 });

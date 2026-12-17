@@ -121,6 +121,22 @@ export class SessionStore {
       ORDER BY last_seen_at DESC`;
   }
 
+  /**
+   * The device ID if this device cookie belongs to this user. Device rows are made only by a
+   * successful sign-in, so a match means this browser has signed in as this user before. Runs
+   * the same query whether or not the email belongs to anyone.
+   */
+  async knownDevice(
+    userId: string | null,
+    deviceToken: string | undefined,
+  ): Promise<string | undefined> {
+    if (!deviceToken) return undefined;
+    const rows = await this.auth.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM app.user_devices
+      WHERE device_token_hash = ${hashToken(deviceToken)} AND user_id = ${userId}::uuid`;
+    return rows[0]?.id;
+  }
+
   /** The device for this browser: the one its cookie names if it is this user's, else a new one. */
   async deviceFor(
     userId: string,

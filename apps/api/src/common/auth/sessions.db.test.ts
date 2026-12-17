@@ -195,15 +195,15 @@ describe('rule 6: limits keep working when Redis is down', () => {
     down.on('error', () => undefined);
     const limiter = new SignInLimiter(
       down,
-      { accountFailures: 3, ipAttempts: 10, windowMinutes: 15, lockMinutes: [1] },
+      { accountFailures: 3, ipFailures: 10, windowMinutes: 15, lockMinutes: [1] },
       'mc-down',
     );
     const key = accountKeyForEmail('someone@example.test');
     const results = [];
-    for (let i = 0; i < 3; i++) results.push(await limiter.accountFailed(key));
+    for (let i = 0; i < 3; i++) results.push(await limiter.failed(key));
     expect(results.map((r) => r.allowed)).toEqual([true, true, false]);
     expect(results[2]?.lockedNow).toBe(true);
-    expect((await limiter.accountLocked(key)).allowed).toBe(false);
+    expect((await limiter.locked(key)).allowed).toBe(false);
     down.disconnect();
   });
 
