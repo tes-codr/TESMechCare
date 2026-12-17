@@ -98,10 +98,22 @@ function dateRange(query: AuditQuery): { from: Date | null; to: Date | null } {
   };
 }
 
+/** A distributor ID in before/after becomes the distributor's name (rule 14: names, not IDs). */
+function named(value: unknown, names: Map<string, string>): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const { distributor_id: id, ...rest } = value as Record<string, unknown>;
+  if (id === undefined) return value;
+  return {
+    ...rest,
+    distributor: typeof id === 'string' ? (names.get(id) ?? 'Another distributor') : null,
+  };
+}
+
 function entry(
   row: AuditRow,
   actorName: string | undefined,
   entityName: string | null,
+  names: Map<string, string> = new Map(),
 ): AuditEntry {
   return {
     id: row.id,
@@ -110,8 +122,8 @@ function entry(
     action: row.action,
     entity: row.entity_type ? { type: row.entity_type, name: entityName } : null,
     reason: row.reason,
-    before: redact(row.before ?? null),
-    after: redact(row.after ?? null),
+    before: named(redact(row.before ?? null), names),
+    after: named(redact(row.after ?? null), names),
   };
 }
 
@@ -154,7 +166,7 @@ export class AuditListService {
         SELECT DISTINCT action FROM app.audit_log ORDER BY action`;
       return {
         items: rows.map((r) =>
-          entry(r, r.actor_name ?? undefined, names.get(r.entity_id ?? '') ?? null),
+          entry(r, r.actor_name ?? undefined, names.get(r.entity_id ?? '') ?? null, names),
         ),
         total: rows[0]?.total ?? 0,
         page: query.page,
@@ -258,7 +270,18 @@ export class AuditListService {
 
 /** Names of the people, distributors, teams, org units and tenant the entries are about. */
 async function entityNames(tx: Tx, rows: AuditRow[]): Promise<Map<string, string>> {
-  const ids = [...new Set(rows.map((r) => r.entity_id).filter((id): id is string => id !== null))];
+  const distributorIds = rows.flatMap((r) =>
+    [r.before, r.after].map((v) =>
+      v && typeof v === 'object' ? (v as Record<string, unknown>)['distributor_id'] : undefined,
+    ),
+  );
+  const ids = [
+    ...new Set(
+      [...rows.map((r) => r.entity_id), ...distributorIds].filter(
+        (id): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id),
+      ),
+    ),
+  ];
   if (ids.length === 0) return new Map();
   const found = await tx.$queryRaw<{ id: string; name: string }[]>`
     SELECT id::text AS id, display_name AS name FROM app.memberships WHERE id = ANY(${ids}::uuid[])

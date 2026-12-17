@@ -180,6 +180,28 @@ describe('rule 14: names, not IDs; times with the tenant time zone', () => {
   });
 });
 
+describe('rule 14: record IDs inside changes are shown as names', () => {
+  it('a distributor in before/after is its name, never its ID', async () => {
+    const distributor = { id: randomUUID(), name: `Deccan Dealers ${randomUUID().slice(0, 4)}` };
+    expect((await a.adminBrowser.call('POST', '/distributors', distributor)).status).toBe(201);
+    const person = {
+      id: randomUUID(),
+      name: 'Dealer Admin',
+      email: `dealer-${randomUUID()}@example.test`,
+      roles: ['distributor_admin'],
+      distributorId: distributor.id,
+    };
+    expect((await a.adminBrowser.call('POST', '/memberships', person)).status).toBe(201);
+    const list = await a.adminBrowser.call('GET', '/audit?action=membership.create');
+    const created = page(list.body).items.find((i) => i.entity?.name === 'Dealer Admin');
+    expect(created?.after).toMatchObject({
+      distributor: distributor.name,
+      roles: ['distributor_admin'],
+    });
+    expect(JSON.stringify(list.body)).not.toContain(distributor.id);
+  });
+});
+
 describe('rule 15: TES admin platform audit, and a tenant read with a reason that is itself audited', () => {
   it('the platform list shows platform entries with names, not tenant users’ work', async () => {
     const list = page((await tesBrowser.call('GET', '/platform/audit?pageSize=100')).body);

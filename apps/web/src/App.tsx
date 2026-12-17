@@ -9,6 +9,8 @@ import { ResetPasswordPage } from './access/ResetPasswordPage';
 import { SignInPage } from './access/SignInPage';
 import { api } from './access/api';
 import { RequireSession, homeFor, useSession } from './access/session';
+import { AuditLogPage } from './audit/AuditLogPage';
+import { PlatformAuditPage } from './audit/PlatformAuditPage';
 import { AppLayout, BodyText, Button, PageHeader } from './components';
 import { CompanyProfilePage } from './organisation/CompanyProfilePage';
 import { ModulesPage } from './organisation/ModulesPage';
@@ -50,6 +52,7 @@ function SignedInLayout({ children }: { children: ReactNode }) {
           { label: 'Tenants', href: '/platform/tenants' },
           { label: 'Create tenant', href: '/platform/tenants/new' },
           { label: 'Platform settings', href: '/platform/settings' },
+          { label: 'Platform audit', href: '/platform/audit' },
           { label: 'My account', href: '/account' },
         ]
       : [
@@ -67,6 +70,7 @@ function SignedInLayout({ children }: { children: ReactNode }) {
           ...(can('tenant.modules.view')
             ? [{ label: 'Modules', href: '/organisation/modules' }]
             : []),
+          ...(can('audit.view') ? [{ label: 'Audit log', href: '/audit' }] : []),
           { label: 'My account', href: '/account' },
           ...(me.memberships.length > 1
             ? [{ label: 'Switch organisation', href: '/choose-organisation' }]
@@ -144,6 +148,8 @@ export function AppRoutes() {
       <Route path="/platform/tenants/new" element={platform(<CreateTenantPage />)} />
       <Route path="/platform/tenants/:id" element={platform(<TenantDetailPage />)} />
       <Route path="/platform/settings" element={platform(<PlatformSettingsPage />)} />
+      <Route path="/platform/audit" element={platform(<PlatformAuditPage />)} />
+      <Route path="/audit" element={tenant(<AuditLogPage />)} />
       <Route path="/people" element={tenant(<PeoplePage />)} />
       <Route path="/people/new" element={tenant(<AddPersonPage />)} />
       <Route path="/people/:id" element={tenant(<PersonPage />)} />
