@@ -52,6 +52,20 @@ export default tseslint.config(
           ],
         },
       ],
+      // Prisma sends schema defaults itself, including memberships.status and audit_log.at,
+      // which no application role may set (D-066). Use insertMembership() and
+      // insertAuditEntry() from src/common/db/inserts.ts.
+      'no-restricted-syntax': [
+        'error',
+        // .name matches tx.memberships.create, .value matches tx['memberships']['create'].
+        ...['name', 'value'].flatMap((method) =>
+          ['name', 'value'].map((model) => ({
+            selector: `MemberExpression[property.${method}=/^(create|createMany|createManyAndReturn|upsert)$/][object.property.${model}=/^(memberships|audit_log)$/]`,
+            message:
+              'Insert memberships and audit_log rows with insertMembership() or insertAuditEntry() from src/common/db (D-066).',
+          })),
+        ),
+      ],
     },
   },
   {

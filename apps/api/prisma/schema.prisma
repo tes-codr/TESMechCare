@@ -1,3 +1,7 @@
+// The migrations are the source of truth; this file is refreshed with `prisma db pull`.
+// Prisma sends its @default values itself, so rows in memberships and audit_log are inserted
+// only through the db layer's insertMembership() and insertAuditEntry(), never Prisma create()
+// (D-066; enforced by ESLint and prisma-defaults.db.test.ts).
 generator client {
   provider        = "prisma-client"
   output          = "../src/generated/prisma"
