@@ -39,7 +39,8 @@ export type RevokeReason =
   | 'absolute_timeout'
   | 'user_deactivated'
   | 'mfa_required'
-  | 'password_change';
+  | 'password_change'
+  | 'password_reset';
 
 export class SessionStore {
   constructor(private readonly auth: DbClient) {}

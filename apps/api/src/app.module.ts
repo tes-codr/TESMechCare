@@ -6,6 +6,7 @@ import { HealthController } from './common/health/health.controller.js';
 import { HealthService } from './common/health/health.service.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
 import { SettingsModule } from './common/settings/settings.module.js';
+import { PlatformModule } from './modules/platform/platform.module.js';
 
 @Module({})
 export class AppModule {
@@ -13,7 +14,13 @@ export class AppModule {
   static register(options: AuthServiceOptions): DynamicModule {
     return {
       module: AppModule,
-      imports: [AuditModule, SettingsModule, IdempotencyModule, AuthModule.register(options)],
+      imports: [
+        AuditModule,
+        SettingsModule,
+        IdempotencyModule,
+        AuthModule.register(options),
+        PlatformModule,
+      ],
       controllers: [HealthController],
       providers: [HealthService],
     };

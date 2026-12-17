@@ -53,7 +53,10 @@ describe('tenant settings (M1-5 c)', () => {
     const result = await withTenant(app, f.tenantA, (tx) =>
       settings.getTenantSettings(tx, f.tenantA),
     );
-    expect(result).toEqual({ settings: { engineerHistoryDays: 90 }, version: 1 });
+    expect(result).toEqual({
+      settings: { engineerHistoryDays: 90, invitationLinkDays: 7 },
+      version: 1,
+    });
   });
 
   it('updates with a version check, stores only what was set, and writes an audit entry', async () => {
@@ -71,7 +74,10 @@ describe('tenant settings (M1-5 c)', () => {
       expect(entry).toMatchObject({ before: {}, after: { engineerHistoryDays: 120 } });
       return result;
     });
-    expect(updated).toEqual({ settings: { engineerHistoryDays: 120 }, version: 2 });
+    expect(updated).toEqual({
+      settings: { engineerHistoryDays: 120, invitationLinkDays: 7 },
+      version: 2,
+    });
     const stored = await withTenant(app, f.tenantA, (tx) =>
       tx.tenant_settings.findUnique({ where: { tenant_id: f.tenantA } }),
     );
@@ -151,6 +157,8 @@ describe('platform settings (M1-5 c)', () => {
         windowMinutes: 15,
         lockMinutes: [5, 10, 15],
       },
+      resetRequestLimits: { perAccountPerHour: 3, perIpPerHour: 20 },
+      emailChangeLinkHours: 24,
     });
     expect(platformVersionAtStart).toBeGreaterThan(0);
   });
@@ -201,5 +209,43 @@ describe('platform settings (M1-5 c)', () => {
     await expect(
       withTenant(app, f.tenantA, (tx) => settings.getPlatformSettings(tx)),
     ).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('D-072: new settings keep to their allowed ranges', () => {
+  it('invitation link 1 to 14 days; reset requests 1 to 10 per account and 10 to 100 per IP; email-change link 1 to 48 hours', async () => {
+    const { tenantSettingsPatchSchema, platformSettingsPatchSchema } = await import('./schemas.js');
+    for (const days of [1, 7, 14])
+      expect(tenantSettingsPatchSchema.safeParse({ invitationLinkDays: days }).success).toBe(true);
+    for (const days of [0, 15, 7.5])
+      expect(tenantSettingsPatchSchema.safeParse({ invitationLinkDays: days }).success).toBe(false);
+    const limits = (perAccountPerHour: number, perIpPerHour: number) =>
+      platformSettingsPatchSchema.safeParse({
+        resetRequestLimits: { perAccountPerHour, perIpPerHour },
+      }).success;
+    expect([limits(1, 10), limits(10, 100), limits(3, 20)]).toEqual([true, true, true]);
+    expect([limits(0, 20), limits(11, 20), limits(3, 9), limits(3, 101)]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    const hours = (h: number) =>
+      platformSettingsPatchSchema.safeParse({ emailChangeLinkHours: h }).success;
+    expect([hours(1), hours(48), hours(0), hours(49)]).toEqual([true, true, false, false]);
+  });
+});
+
+describe('updates store only what was changed', () => {
+  it('a patch carries no defaults, for tenant and platform settings', async () => {
+    const { tenantSettingsPatchSchema, platformSettingsPatchSchema } = await import('./schemas.js');
+    expect(tenantSettingsPatchSchema.parse({ engineerHistoryDays: 120 })).toEqual({
+      engineerHistoryDays: 120,
+    });
+    expect(tenantSettingsPatchSchema.parse({})).toEqual({});
+    expect(platformSettingsPatchSchema.parse({ mfaRepromptDays: 14 })).toEqual({
+      mfaRepromptDays: 14,
+    });
+    expect(tenantSettingsPatchSchema.safeParse({ unknown: 1 }).success).toBe(false);
   });
 });

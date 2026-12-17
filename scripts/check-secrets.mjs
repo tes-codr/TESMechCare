@@ -3,7 +3,7 @@
 // Without arguments it checks every file git would commit (tracked plus untracked, not ignored).
 // Allowed values: CHANGE_ME, ${VAR} or $VAR references, and psql variables such as :'name'.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 // Binary files, the lockfile, and this file (its patterns describe what they look for).
@@ -55,6 +55,8 @@ const findings = [];
 for (const file of filesToCheck(process.argv.slice(2))) {
   const shown = relative(process.cwd(), file).replaceAll('\\', '/');
   if (SKIP.test(shown)) continue;
+  // Deleted but not yet staged: listed by git, but nothing left to commit.
+  if (!existsSync(file)) continue;
   const lines = readFileSync(file, 'utf8').split(/\r?\n/);
   lines.forEach((line, index) => {
     for (const pattern of PATTERNS) {

@@ -1,8 +1,10 @@
 import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from './app.module.js';
 import { AuditService } from './common/audit/audit.service.js';
+import { AuthEmailKeyring } from './common/auth-email/keyring.js';
 import { AuthService } from './common/auth/auth.service.js';
 import { createDbClient } from './common/db/prisma.js';
 import { HealthController } from './common/health/health.controller.js';
@@ -26,6 +28,7 @@ const appModule = () =>
     },
     redis: null,
     pwnedPasswordsUrl: 'http://127.0.0.1:1/range/',
+    keyring: AuthEmailKeyring.parse(`k1:${randomBytes(32).toString('base64')}`),
   });
 
 describe('Nest dependency injection under Vitest', () => {

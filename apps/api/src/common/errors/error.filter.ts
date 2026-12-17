@@ -24,9 +24,11 @@ const CODE_BY_STATUS: Record<number, ErrorCode> = {
 
 const MESSAGE: Record<ErrorCode, string> = {
   VALIDATION_FAILED: 'The request is not valid',
+  LINK_INVALID: 'This link has expired or was already used. Ask for a new one.',
   IDEMPOTENCY_KEY_INVALID: 'The Idempotency-Key header is not valid',
   UNAUTHENTICATED: 'Sign in to continue',
   INVALID_CREDENTIALS: 'The email address or password is not correct',
+  SIGN_IN_REQUIRED: 'Sign in with the invited email address to accept this invitation',
   PERMISSION_DENIED: 'Permission denied',
   ORIGIN_NOT_ALLOWED: 'This request did not come from the MachineCare app',
   MFA_REQUIRED: 'Two-step sign-in is required for this account',
@@ -35,6 +37,8 @@ const MESSAGE: Record<ErrorCode, string> = {
   MODULE_NOT_ENTITLED: 'This module is not active for your organisation',
   NOT_FOUND: 'Not found',
   CONFLICT: 'The request conflicts with the current state',
+  INVITATION_FOR_OTHER_ACCOUNT: 'This invitation is for a different email address',
+  EMAIL_IN_USE_IN_TENANT: 'This email is already used in your company',
   VERSION_CONFLICT: 'The record was changed by someone else; reload and try again',
   IDEMPOTENCY_IN_PROGRESS: 'A request with this Idempotency-Key is still running',
   IDEMPOTENCY_KEY_REUSED: 'This Idempotency-Key was already used for a different request',

@@ -9,6 +9,7 @@ import { withTenant } from '../db/transactions.js';
 import { normaliseEmail } from '../email.js';
 import { AppError } from '../errors/app-error.js';
 import { platformSettingsSchema } from '../settings/schemas.js';
+import type { AuthEmailKeyring } from '../auth-email/keyring.js';
 import { checkBreachedPassword } from './breach-check.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './passwords.js';
 import { PasswordVerifier } from './password-verifier.js';
@@ -50,6 +51,10 @@ export interface AuthServiceOptions {
   config: AppConfig;
   redis: Redis | null;
   pwnedPasswordsUrl: string;
+  /** Encrypts sign-in email payloads (D-069). */
+  keyring: AuthEmailKeyring;
+  /** Adds a queued email to the auth-email queue after its transaction commits. */
+  enqueueAuthEmail?: (outboxId: string) => Promise<void>;
   verifier?: PasswordVerifier;
   breachFetch?: typeof fetch;
   breachTimeoutMs?: number;
@@ -399,6 +404,13 @@ export class AuthService {
   async signOut(auth: RequestAuth, requestId: string): Promise<void> {
     await this.store.revoke(auth.sessionId, 'sign_out');
     await this.record(auth.userId, 'auth.sign_out', undefined, requestId, auth.sessionId);
+  }
+
+  /** After a completed password reset (D-072): the account starts again with no failures. */
+  async clearSignInFailures(email: string, userId: string): Promise<void> {
+    const limiter = this.limiterFor((await this.platformSettings()).signInLimits);
+    await limiter.succeeded(accountKeyForEmail(email));
+    await limiter.succeeded(accountKeyForUser(userId));
   }
 
   // --- helpers --------------------------------------------------------------------------

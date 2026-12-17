@@ -469,7 +469,12 @@ describe('sending (D-049, D-069)', () => {
 
 describe('end to end: BullMQ, Redis and Mailpit (D-049)', () => {
   it('an invitation queued by mc_app reaches Mailpit with its link, and the payload is removed', async () => {
-    await retireRows(); // so the worker's first sweep only finds this test's row
+    // So the worker's first sweep finds only this test's row: earlier test files leave
+    // unsent rows (encrypted with their own test keyrings) in the test database.
+    await pools.auth.query(
+      `UPDATE app.auth_email_outbox SET payload_enc = NULL, failed_at = now()
+       WHERE sent_at IS NULL AND failed_at IS NULL`,
+    );
     const token = randomBytes(24).toString('base64url');
     const to = address();
     const id = await queue(app, {

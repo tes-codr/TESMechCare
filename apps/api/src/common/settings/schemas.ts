@@ -6,6 +6,24 @@ import { z } from 'zod';
 // its value confirmed first. Updates are validated strictly (unknown keys refused).
 
 const HOUR = 3_600;
+
+/**
+ * A strict schema for updates: every field optional and **without its default**, so a patch
+ * holds only what the person changed. (`.partial()` keeps defaults, and would store every
+ * default with the first update, so later default changes would no longer apply.)
+ */
+function patchSchemaOf<S extends z.ZodObject>(schema: S) {
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([key, field]) => [
+      key,
+      (field instanceof z.ZodDefault
+        ? (field.unwrap() as z.ZodType)
+        : (field as z.ZodType)
+      ).optional(),
+    ]),
+  );
+  return z.object(shape).strict() as unknown as z.ZodType<Partial<z.infer<S>>>;
+}
 const DAY = 86_400;
 
 const days = (max: number) => z.int().min(1).max(max);
@@ -14,9 +32,11 @@ const days = (max: number) => z.int().min(1).max(max);
 export const tenantSettingsSchema = z.object({
   /** Engineer's read-only access after their last job on a machine closes (D-034). */
   engineerHistoryDays: days(3_650).default(90),
+  /** How long an invitation link works; the tenant admin may change it (D-072). */
+  invitationLinkDays: z.int().min(1).max(14).default(7),
 });
 export type TenantSettings = z.infer<typeof tenantSettingsSchema>;
-export const tenantSettingsPatchSchema = tenantSettingsSchema.partial().strict();
+export const tenantSettingsPatchSchema = patchSchemaOf(tenantSettingsSchema);
 
 const sessionLimit = z
   .object({
@@ -71,6 +91,20 @@ export const platformSettingsSchema = z.object({
       lockMinutes: z.array(z.int().min(1).max(15)).min(1).max(5),
     })
     .default({ accountFailures: 5, ipFailures: 50, windowMinutes: 15, lockMinutes: [5, 10, 15] }),
+  /**
+   * Password-reset requests per hour (D-072). Over the account limit the response is the same
+   * and nothing is sent; over the IP limit the request is refused. Failed link tokens (inspect,
+   * accept, reset) count against the same per-IP number. Separate from signInLimits: reset
+   * requests never lock sign-in.
+   */
+  resetRequestLimits: z
+    .object({
+      perAccountPerHour: z.int().min(1).max(10),
+      perIpPerHour: z.int().min(10).max(100),
+    })
+    .default({ perAccountPerHour: 3, perIpPerHour: 20 }),
+  /** Email-change link, for M6 (D-072). */
+  emailChangeLinkHours: z.int().min(1).max(48).default(24),
 });
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
-export const platformSettingsPatchSchema = platformSettingsSchema.partial().strict();
+export const platformSettingsPatchSchema = patchSchemaOf(platformSettingsSchema);

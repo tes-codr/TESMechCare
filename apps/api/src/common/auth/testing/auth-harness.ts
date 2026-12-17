@@ -23,6 +23,7 @@ import type { SignInLimits } from '../sign-in-limiter.js';
 import { hashPassword } from '../passwords.js';
 import { PasswordVerifier } from '../password-verifier.js';
 import { ConcurrencyGate } from '../concurrency-gate.js';
+import { AuthEmailKeyring, payloadAad } from '../../auth-email/keyring.js';
 
 // Test harness for M1-6: the real Nest app with the production pipeline (configureApp), on the
 // test database and local Redis, plus a stand-in breached-password service. Tests act like
@@ -106,6 +107,10 @@ const allLogs = new CollectingLogger();
 export interface AuthApp {
   base: string;
   app: INestApplication;
+  /** Decrypts queued sign-in emails, so a test can read a link as its recipient would. */
+  keyring: AuthEmailKeyring;
+  /** Outbox IDs handed to the queue after commit. */
+  enqueued: string[];
   verifier: PasswordVerifier;
   breach: BreachStub;
   logs: CollectingLogger;
@@ -134,6 +139,8 @@ export async function startAuthApp(
   const breach = new BreachStub();
   await breach.start();
   const verifier = new PasswordVerifier(new ConcurrencyGate(4, 100));
+  const keyring = AuthEmailKeyring.parse(`k1:${randomBytes(32).toString('base64')}`);
+  const enqueued: string[] = [];
   const config = loadAppConfig({
     APP_ENV: options.appEnv ?? 'test',
     APP_URL: ORIGIN,
@@ -154,6 +161,10 @@ export async function startAuthApp(
         breachTimeoutMs: 300,
         verifier,
         limiterPrefix: `mc-test-${randomUUID()}`,
+        keyring,
+        enqueueAuthEmail: async (id) => {
+          enqueued.push(id);
+        },
       }),
     ],
     controllers: [ProbeController],
@@ -165,6 +176,8 @@ export async function startAuthApp(
   return {
     base: `${await app.getUrl()}/api/v1`.replace('[::1]', '127.0.0.1'),
     app,
+    keyring,
+    enqueued,
     verifier,
     breach,
     logs,
@@ -385,4 +398,102 @@ export async function auditActions(pools: Pools, userId: string, since: Date): P
     [userId, since],
   );
   return rows.map((r) => r.action);
+}
+
+/**
+ * The token in the newest queued email of this kind to this address, read the way its
+ * recipient would read the link (decrypting the outbox payload as the worker does).
+ */
+export async function latestEmailToken(
+  pools: Pools,
+  keyring: AuthEmailKeyring,
+  toEmail: string,
+  kind: 'invitation' | 'password_reset',
+): Promise<string | undefined> {
+  const { rows } = await pools.auth.query<{
+    id: string;
+    payload_enc: Buffer | null;
+    payload_key_id: string | null;
+  }>(
+    `SELECT id, payload_enc, payload_key_id FROM app.auth_email_outbox
+     WHERE to_email = $1 AND kind = $2 ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [toEmail, kind],
+  );
+  const row = rows[0];
+  if (!row?.payload_enc || !row.payload_key_id) return undefined;
+  const plain = keyring.decrypt(
+    row.payload_key_id,
+    row.payload_enc,
+    payloadAad({ id: row.id, kind, toEmail }),
+  );
+  return (JSON.parse(plain.toString('utf8')) as { token?: string }).token;
+}
+
+/** Queued emails of this kind to this address. */
+export async function emailCount(pools: Pools, toEmail: string, kind: string): Promise<number> {
+  const { rows } = await pools.auth.query<{ n: number }>(
+    'SELECT count(*)::int AS n FROM app.auth_email_outbox WHERE to_email = $1 AND kind = $2',
+    [toEmail, kind],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+/** Sets platform settings (merged into what is stored); returns a function that restores them. */
+export async function usePlatformSettings(
+  pools: Pools,
+  patch: Record<string, unknown>,
+): Promise<() => Promise<void>> {
+  const { rows } = await pools.platform.query<{ settings: Record<string, unknown> }>(
+    'SELECT settings FROM app.platform_settings WHERE id = 1',
+  );
+  const before = rows[0]?.settings ?? {};
+  await pools.platform.query(
+    'UPDATE app.platform_settings SET settings = $1, version = version + 1 WHERE id = 1',
+    [{ ...before, ...patch }],
+  );
+  return async () => {
+    await pools.platform.query(
+      'UPDATE app.platform_settings SET settings = $1, version = version + 1 WHERE id = 1',
+      [before],
+    );
+  };
+}
+
+/** An invited membership with roles and no invitation yet, as an admin registers a person. */
+export async function addInvitedMember(
+  pools: Pools,
+  tenantId: string,
+  email: string,
+  roles: string[],
+  options: { kind?: 'staff' | 'distributor'; distributorId?: string } = {},
+): Promise<string> {
+  const kind = options.kind ?? 'staff';
+  const membershipId = randomUUID();
+  await inTenant(
+    pools,
+    tenantId,
+    `INSERT INTO app.memberships (id, tenant_id, display_name, contact_email, contact_phone, kind, distributor_id)
+     VALUES ($1, $2, 'Invitee', $3, '+919876543210', $4, $5)`,
+    [membershipId, tenantId, email, kind, options.distributorId ?? null],
+  );
+  for (const role of roles) {
+    await inTenant(
+      pools,
+      tenantId,
+      `INSERT INTO app.membership_roles (tenant_id, membership_id, membership_kind, role) VALUES ($1, $2, $3, $4)`,
+      [tenantId, membershipId, kind, role],
+    );
+  }
+  return membershipId;
+}
+
+export async function newDistributor(pools: Pools, tenantId: string): Promise<string> {
+  const id = randomUUID();
+  await inTenant(
+    pools,
+    tenantId,
+    `INSERT INTO app.distributors (id, tenant_id, name) VALUES ($1, $2, 'Distributor')`,
+    [id, tenantId],
+  );
+  return id;
 }

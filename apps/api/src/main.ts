@@ -3,6 +3,8 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Redis } from 'ioredis';
 import { AppModule } from './app.module.js';
+import { AuthEmailKeyring } from './common/auth-email/keyring.js';
+import { createAuthEmailQueue, enqueueAuthEmail } from './common/auth-email/queue.js';
 import { loadAppConfig } from './common/config/app-config.js';
 import { createDbClients } from './common/db/prisma.js';
 import { requireEnv } from './common/env.js';
@@ -21,6 +23,9 @@ async function bootstrap(): Promise<void> {
     maxRetriesPerRequest: 1,
   });
   redis.on('error', () => undefined);
+  // Sign-in emails: encrypted when queued (D-069); the worker sends them.
+  const keyring = AuthEmailKeyring.fromEnv();
+  const queue = createAuthEmailQueue({ redisUrl: requireEnv('REDIS_URL') });
   const app = configureApp(
     await NestFactory.create(
       AppModule.register({
@@ -29,6 +34,8 @@ async function bootstrap(): Promise<void> {
         config,
         redis,
         pwnedPasswordsUrl: requireEnv('PWNED_PASSWORDS_URL'),
+        keyring,
+        enqueueAuthEmail: (id) => enqueueAuthEmail(queue, id),
       }),
     ),
     config,
