@@ -304,6 +304,18 @@ export class AuthService {
     };
   }
 
+  /**
+   * People's names for audit lists (M1-12), so lists show names, not IDs. Only the auth module
+   * reads users; it returns names only, never email, status or any secret.
+   */
+  async displayNames(userIds: readonly string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(userIds)];
+    if (ids.length === 0) return new Map();
+    const rows = await this.options.auth.$queryRaw<{ id: string; name: string }[]>`
+      SELECT id::text AS id, name FROM app.users WHERE id = ANY(${ids}::uuid[])`;
+    return new Map(rows.map((r) => [r.id, r.name]));
+  }
+
   async switchTenant(auth: RequestAuth, membershipId: string, requestId: string): Promise<void> {
     if (auth.user.isTesAdmin) {
       throw new AppError('PERMISSION_DENIED', 'A TES admin session has no organisation');
