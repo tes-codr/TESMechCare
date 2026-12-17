@@ -13,6 +13,12 @@ import { AppLayout, BodyText, Button, PageHeader } from './components';
 import { CompanyProfilePage } from './organisation/CompanyProfilePage';
 import { ModulesPage } from './organisation/ModulesPage';
 import { OrganisationSettingsPage } from './organisation/OrganisationSettingsPage';
+import { AddPersonPage } from './people/AddPersonPage';
+import { DistributorsPage } from './people/DistributorsPage';
+import { OrgUnitsPage } from './people/OrgUnitsPage';
+import { PeoplePage } from './people/PeoplePage';
+import { PersonPage } from './people/PersonPage';
+import { TeamsPage } from './people/TeamsPage';
 import { CreateTenantPage } from './platform/CreateTenantPage';
 import { PlatformSettingsPage } from './platform/PlatformSettingsPage';
 import { TenantDetailPage } from './platform/TenantDetailPage';
@@ -48,6 +54,10 @@ function SignedInLayout({ children }: { children: ReactNode }) {
         ]
       : [
           { label: 'Home', href: '/' },
+          ...(can('memberships.view') ? [{ label: 'People', href: '/people' }] : []),
+          ...(can('distributors.view') ? [{ label: 'Distributors', href: '/distributors' }] : []),
+          ...(can('teams.view') ? [{ label: 'Teams', href: '/teams' }] : []),
+          ...(can('org_units.view') ? [{ label: 'Org units', href: '/org-units' }] : []),
           ...(can('tenant.profile.view')
             ? [{ label: 'Company profile', href: '/organisation/profile' }]
             : []),
@@ -66,6 +76,7 @@ function SignedInLayout({ children }: { children: ReactNode }) {
     ...item,
     active:
       item.href === location.pathname ||
+      (item.href === '/people' && /^\/people\/[0-9a-f-]{36}$/.test(location.pathname)) ||
       (item.href === '/platform/tenants' &&
         /^\/platform\/tenants\/[0-9a-f-]{36}$/.test(location.pathname)),
   }));
@@ -133,6 +144,12 @@ export function AppRoutes() {
       <Route path="/platform/tenants/new" element={platform(<CreateTenantPage />)} />
       <Route path="/platform/tenants/:id" element={platform(<TenantDetailPage />)} />
       <Route path="/platform/settings" element={platform(<PlatformSettingsPage />)} />
+      <Route path="/people" element={tenant(<PeoplePage />)} />
+      <Route path="/people/new" element={tenant(<AddPersonPage />)} />
+      <Route path="/people/:id" element={tenant(<PersonPage />)} />
+      <Route path="/distributors" element={tenant(<DistributorsPage />)} />
+      <Route path="/teams" element={tenant(<TeamsPage />)} />
+      <Route path="/org-units" element={tenant(<OrgUnitsPage />)} />
       <Route path="/organisation/profile" element={tenant(<CompanyProfilePage />)} />
       <Route path="/organisation/settings" element={tenant(<OrganisationSettingsPage />)} />
       <Route path="/organisation/modules" element={tenant(<ModulesPage />)} />

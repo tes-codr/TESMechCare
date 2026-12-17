@@ -1,18 +1,18 @@
-import { type ChildProcess, spawnSync } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { expect, request, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { seedPassword, typeSecret } from './secrets.js';
 import {
-  API_DIR,
-  ORIGIN,
+  addPerson,
   endSessions,
   linkFromMailpit,
   phoneScreenshot,
+  signIn,
   startWorker,
-  testEnv,
 } from './support.js';
 
-// M1-8 journey through Mailpit: a tenant admin invites a new person; the person opens the
+// M1-8 journey through Mailpit: a tenant admin adds a person on the Add person screen (M1-11),
+// which sends the invitation; the person opens the
 // email link, sets a name and password and signs in; then forgets the password, opens the
 // reset email and chooses a new one. The real worker sends the emails. Phone screenshots of
 // the three new screens are taken with empty fields.
@@ -40,26 +40,11 @@ test.afterAll(async () => {
 test('invite a new person, who joins, signs in, resets the password and signs in again', async ({
   page,
 }) => {
-  // The admin registers the person (screens come with M1-11) and sends the invitation.
-  const created = spawnSync(process.execPath, ['dist/common/db/seed/e2e-invitee.js', invitee], {
-    cwd: API_DIR,
-    env: testEnv,
-    encoding: 'utf8',
-  });
-  expect(created.status).toBe(0);
-  const { membershipId } = JSON.parse(created.stdout.trim().split('\n').pop() ?? '{}') as {
-    membershipId: string;
-  };
-  const admin = await request.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { origin: ORIGIN } });
-  expect(
-    (
-      await admin.post('/api/v1/auth/sign-in', {
-        data: { email: ADMIN, password: seedPassword('SEED_USER_PASSWORD') },
-      })
-    ).status(),
-  ).toBe(200);
-  expect((await admin.post(`/api/v1/memberships/${membershipId}/invite`)).status()).toBe(202);
-  await admin.dispose();
+  // The admin adds the person on the Add person screen, which sends the invitation.
+  await signIn(page, ADMIN, seedPassword('SEED_USER_PASSWORD'));
+  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
+  await addPerson(page, { name: 'Playwright Person', email: invitee, role: 'Management' });
+  await page.getByRole('button', { name: 'Sign out' }).click();
 
   // The person opens the invitation email.
   const invitation = await linkFromMailpit(invitee, '/accept-invitation');

@@ -1,7 +1,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { type Page, request } from '@playwright/test';
+import { type Page, expect, request } from '@playwright/test';
+import { typeSecret } from './secrets.js';
 
 // Shared by the journeys that send email: the real auth-email worker against the test
 // database, links read from Mailpit, screenshots, and ending the sessions a journey made.
@@ -90,4 +91,31 @@ export async function endSessions(accounts: readonly (readonly [string, string])
     await cleanup.post('/api/v1/auth/sign-out');
   }
   await cleanup.dispose();
+}
+
+export async function signIn(page: Page, email: string, password: string): Promise<void> {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email address').fill(email);
+  await typeSecret(page.locator('input[name="password"]'), password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'));
+}
+
+/** Adds a person on the real Add person screen (M1-11), which also sends the invitation. */
+export async function addPerson(
+  page: Page,
+  person: { name: string; email: string; role: string; phone?: string; distributor?: string },
+): Promise<void> {
+  await page.goto('/people/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'Add person' })).toBeVisible();
+  await page.locator('input[name="name"]').fill(person.name);
+  await page.locator('input[name="email"]').fill(person.email);
+  await page.locator('select[name="role"]').selectOption({ label: person.role });
+  await page.locator('input[name="phone"]').fill(person.phone ?? '');
+  if (person.distributor !== undefined) {
+    await page.locator('select[name="distributorId"]').selectOption({ label: person.distributor });
+  }
+  await page.getByRole('button', { name: 'Add and send invitation' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: person.name })).toBeVisible();
+  await expect(page.getByText(`the invitation was sent to ${person.email}`)).toBeVisible();
 }

@@ -14,9 +14,12 @@ const TONE_COLOUR: Record<StatusTone, string> = {
   danger: 'red',
 };
 
-/** Statuses used so far (memberships, tenants, modules). Later tasks add theirs. */
+/** Statuses used so far (people, tenants, modules, distributors). Later tasks add theirs. */
 export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
   invited: { label: 'Invited', tone: 'info' },
+  invitation_sent: { label: 'Invitation sent', tone: 'info' },
+  invitation_expired: { label: 'Invitation expired', tone: 'warning' },
+  invitation_cancelled: { label: 'Invitation cancelled', tone: 'neutral' },
   active: { label: 'Active', tone: 'success' },
   suspended: { label: 'Suspended', tone: 'warning' },
   inactive: { label: 'Inactive', tone: 'neutral' },

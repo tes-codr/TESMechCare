@@ -1,8 +1,8 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { type Page, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { seedPassword, typeSecret } from './secrets.js';
-import { endSessions, linkFromMailpit, screenshots, startWorker } from './support.js';
+import { endSessions, linkFromMailpit, screenshots, signIn, startWorker } from './support.js';
 
 // M1-10 journey: the seeded TES admin creates a tenant with its modules and first
 // administrator; the first administrator receives the invitation through Mailpit, joins, and
@@ -28,13 +28,6 @@ test.afterAll(async () => {
     [TES_ADMIN, seedPassword('SEED_TES_ADMIN_PASSWORD')],
   ]);
 });
-
-async function signIn(page: Page, email: string, password: string): Promise<void> {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email address').fill(email);
-  await typeSecret(page.locator('input[name="password"]'), password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-}
 
 test('the TES admin creates a tenant and its first administrator joins through the emailed invitation', async ({
   page,

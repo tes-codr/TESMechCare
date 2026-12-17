@@ -3,21 +3,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Notice, PageHeader, Panel } from '../components';
 import { api, describeError } from './api';
+import { ROLE_LABEL } from './roles';
 import { useSession } from './session';
 
 // Choose tenant (architecture 10, Access): for people in several organisations, and a clear
 // message for people in none. The choice goes to the API, which keeps it in the session; the
 // organisation is never sent with later requests.
-
-const ROLE_LABEL: Record<string, string> = {
-  tenant_admin: 'Administrator',
-  management: 'Management',
-  service_manager: 'Service manager',
-  contract_manager: 'Contract manager',
-  engineer: 'Engineer',
-  distributor_admin: 'Distributor administrator',
-  distributor_engineer: 'Distributor engineer',
-};
 
 export function ChooseOrganisationPage() {
   const { me, reload } = useSession();
