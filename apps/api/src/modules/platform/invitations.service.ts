@@ -4,6 +4,7 @@ import { canAssignRole } from '../../common/access/permissions.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import { queueAuthEmail } from '../../common/auth-email/outbox.js';
 import type { AuthServiceOptions, RequestAuth } from '../../common/auth/auth.service.js';
+import { InvitationSendLimiter } from '../../common/auth/link-limiter.js';
 import { newToken } from '../../common/auth/tokens.js';
 import { isUniqueViolation } from '../../common/db/errors.js';
 import type { Tx } from '../../common/db/prisma.js';
@@ -37,14 +38,22 @@ function tenantAccess(auth: RequestAuth) {
 }
 
 export class InvitationsService {
+  private readonly sendLimiter: InvitationSendLimiter;
+
   constructor(
     private readonly options: AuthServiceOptions,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
-  ) {}
+  ) {
+    this.sendLimiter = new InvitationSendLimiter(options.redis, options.limiterPrefix);
+  }
 
   async send(auth: RequestAuth, membershipId: string, requestId: string): Promise<void> {
     const access = tenantAccess(auth);
+    // At most 5 sends per membership per hour (D-072), counted before the transaction.
+    if (!(await this.sendLimiter.take(membershipId))) {
+      throw new AppError('RATE_LIMITED', 'This invitation was sent too often; try again later');
+    }
     const outboxId = await withTenant(this.options.app, access.tenantId, async (tx) => {
       const target = await this.lockInScope(tx, auth, membershipId);
       const roles = await tx.$queryRaw<{ role: string }[]>`

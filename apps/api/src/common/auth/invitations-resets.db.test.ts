@@ -615,6 +615,21 @@ describe('C7 and B4: sending and re-sending invitations', () => {
   });
 });
 
+describe('invitation sends are limited to 5 per membership per hour', () => {
+  it('the 6th send of one membership is RATE_LIMITED; another membership is not affected', async () => {
+    const membershipId = await addInvitedMember(pools, tenant, email(), ['engineer']);
+    const statuses = [];
+    for (let i = 0; i < 5; i++) statuses.push((await invite(membershipId)).status);
+    expect(statuses).toEqual([202, 202, 202, 202, 202]);
+    const sixth = await invite(membershipId);
+    expect(sixth.status).toBe(429);
+    expect(sixth.body.code).toBe('RATE_LIMITED');
+    expect(await openInvitations(membershipId)).toBe(1); // the 5th link still works
+    const other = await addInvitedMember(pools, tenant, email(), ['engineer']);
+    expect((await invite(other)).status).toBe(202);
+  });
+});
+
 describe('B7 and A6: changing the email of an invited membership', () => {
   it('cancels its open invitation; an email already used in the company is refused', async () => {
     const { membershipId, token } = await invited();

@@ -73,3 +73,42 @@ export class LinkLimiter {
     }
   }
 }
+
+/** Invitation sends (first send, re-send, corrected email) per membership per hour (D-072). */
+export const INVITATION_SENDS_PER_HOUR = 5;
+
+/**
+ * Limits how often one membership's invitation is sent, so a mistake or a script cannot flood
+ * a person's inbox. Same Redis-with-memory-fallback limiter as the link limits.
+ */
+export class InvitationSendLimiter {
+  private readonly sends: RateLimiterAbstract;
+
+  constructor(redis: Redis | null, prefix = 'mc') {
+    const options = {
+      keyPrefix: `${prefix}:invitation_sends`,
+      points: INVITATION_SENDS_PER_HOUR,
+      duration: HOUR,
+    };
+    const memory = new RateLimiterMemory(options);
+    this.sends = redis
+      ? new RateLimiterRedis({
+          ...options,
+          storeClient: redis,
+          rejectIfRedisNotReady: true,
+          insuranceLimiter: memory,
+        })
+      : memory;
+  }
+
+  /** Counts a send for the membership; false once over the hourly limit. */
+  async take(membershipId: string): Promise<boolean> {
+    try {
+      await this.sends.consume(`membership:${membershipId}`);
+      return true;
+    } catch (rejection) {
+      if (rejection instanceof RateLimiterRes) return false;
+      throw rejection;
+    }
+  }
+}
