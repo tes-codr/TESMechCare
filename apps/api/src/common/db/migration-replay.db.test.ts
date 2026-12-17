@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,10 @@ const migrationFiles = readdirSync(migrationsDir, { withFileTypes: true })
     name,
     sql: readFileSync(resolve(migrationsDir, name, 'migration.sql'), 'utf8'),
   }));
+
+/** Frozen on 17-Dec-2026 (D-062): never edited again; schema changes are new migrations. */
+const M1_MIGRATION = '20261216120000_m1_platform';
+const M1_MIGRATION_SHA256 = '934304457049a70e6a31de64cc1e668024edd6e7a47b636e19f86200a290469a';
 
 const PRIVILEGE_WARNING = /no privileges (were granted|could be revoked)/i;
 const db = testPools();
@@ -71,8 +76,15 @@ async function replayAllMigrations(): Promise<Replay> {
 }
 
 describe('migration warnings and repeatability (D-063)', { timeout: 120_000 }, () => {
-  it('there is exactly one migration folder for M1', () => {
-    expect(migrationFiles.map((m) => m.name)).toEqual(['20261216120000_m1_platform']);
+  it('the M1 migration is frozen: unchanged, first, and every later change is a new migration (D-062)', () => {
+    const [first, ...later] = migrationFiles;
+    expect(first?.name).toBe(M1_MIGRATION);
+    // Line endings normalised, so a Windows checkout (CRLF) hashes the same as Linux.
+    const hash = createHash('sha256')
+      .update((first?.sql ?? '').replace(/\r\n/g, '\n'))
+      .digest('hex');
+    expect(hash).toBe(M1_MIGRATION_SHA256);
+    for (const migration of later) expect(migration.name > M1_MIGRATION).toBe(true);
   });
 
   it('the warning check catches a "no privileges were granted" warning', async () => {

@@ -1,7 +1,7 @@
 # MachineCare V1: Architecture
 
-Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-064).
-**Schema:** M1 is one migration, `20261216120000_m1_platform`, reviewed and approved (D-064); it is applied to the local, test and shadow databases only and can still be edited until it reaches a shared database (D-062). M2 to M6 tables are approved in principle. Each milestone creates its own migration, and the SQL is shown and approved before it is run.
+Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-067).
+**Schema:** M1's tables are created by one migration, `20261216120000_m1_platform`, reviewed and approved (D-064). It is frozen since 17-Dec-2026 (D-062): it is never edited, and every schema change, including changes to M1 tables, is a new migration. M2 to M6 tables are approved in principle. Each milestone creates its own migration, and the SQL is shown and approved before it is run.
 
 Contents: 1 Overview · 2 Modules · 3 Database schema · 4 Access rules · 5 API · 6 Background jobs · 7 Files · 8 Security · 9 Deployment and operations · 10 Screens · 11 Trade-offs · 12 Dependencies · 13 Milestone gates
 
@@ -292,7 +292,7 @@ Tests: each function returns at most one row (where stated) for a known hash and
 
 Ownership of a lookup function is handed to `mc_lookup` by `mc_owner`, which is granted `mc_lookup WITH INHERIT FALSE, SET TRUE` in the roles bootstrap. `mc_lookup` gets CREATE on the schema only for the moment of the change. Each function's privileges are set **before** the hand-over (create, revoke EXECUTE from PUBLIC, grant to its role, then change the owner); the grants move with the function. After the hand-over only the owner could change them (D-054, D-063). The default `REVOKE EXECUTE … FROM PUBLIC` is global (no `IN SCHEMA`), set first in the migration for `mc_owner` and `mc_lookup`, because a schema-level default cannot remove the global one. A migration that produces a "no privileges were granted" or "could be revoked" warning fails its test (D-063).
 
-**Insert-only grants:** where a role can INSERT but not SELECT (`mc_platform` on memberships, roles, invitations, manufacturers; `mc_app` and `mc_platform` on `auth_email_outbox`), the code generates IDs itself and inserts without `RETURNING` (Prisma `createMany` or a raw insert), because `RETURNING` needs SELECT.
+**Insert-only grants:** where a role can INSERT but not SELECT (`mc_platform` on memberships, roles, invitations, manufacturers; `mc_app` and `mc_platform` on `auth_email_outbox`), the code generates IDs itself and inserts without `RETURNING`, because `RETURNING` needs SELECT. `memberships` and `audit_log` rows are inserted only with `insertMembership()` and `insertAuditEntry()` in `apps/api/src/common/db/inserts.ts`. Prisma would send `memberships.status` and `audit_log.at`, which no application role may set, and ESLint blocks Prisma `create`, `createMany`, `createManyAndReturn` and `upsert` on both (D-066). For other insert-only tables, use a raw parameterised insert with a code-generated ID, or Prisma `createMany`, which returns only a count. Do not use `create()`, which reads the row back.
 
 ---
 
