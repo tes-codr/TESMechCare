@@ -2,14 +2,15 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-// Prisma sends schema defaults itself, including memberships.status and audit_log.at, which no
-// application role may set (D-066). Use insertMembership() and insertAuditEntry() from
-// src/common/db/inserts.ts. .name matches tx.memberships.create, .value tx['memberships'].
+// Prisma sends schema defaults itself, including memberships.status, audit_log.at and the
+// auth_email_outbox delivery columns, which no inserting role may set (D-066, D-069). Use
+// insertMembership() and insertAuditEntry() from src/common/db/inserts.ts, and queueAuthEmail()
+// from src/common/auth-email. .name matches tx.memberships.create, .value tx['memberships'].
 const prismaInsertBan = ['name', 'value'].flatMap((method) =>
   ['name', 'value'].map((model) => ({
-    selector: `MemberExpression[property.${method}=/^(create|createMany|createManyAndReturn|upsert)$/][object.property.${model}=/^(memberships|audit_log)$/]`,
+    selector: `MemberExpression[property.${method}=/^(create|createMany|createManyAndReturn|upsert)$/][object.property.${model}=/^(memberships|audit_log|auth_email_outbox)$/]`,
     message:
-      'Insert memberships and audit_log rows with insertMembership() or insertAuditEntry() from src/common/db (D-066).',
+      'Insert memberships, audit_log and auth_email_outbox rows with insertMembership(), insertAuditEntry() or queueAuthEmail() (D-066, D-069).',
   })),
 );
 

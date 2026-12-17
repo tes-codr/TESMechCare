@@ -12,7 +12,8 @@ Verified in step 4 (Node 24, pnpm 12.29.0 through corepack, Docker Desktop runni
 - Local services: `docker compose up -d --wait`, status `docker compose ps` (all ports on 127.0.0.1)
 - All checks: `pnpm check` (lint, format check, migration check, secret check, typecheck, tests)
 - Lint: `pnpm lint` · Format check: `pnpm format:check` · Typecheck: `pnpm typecheck` · Tests: `pnpm test`
-- Database tests (runs only against `machinecare_test`; needs its migrations applied): `pnpm test:db`
+- Database tests (runs only against `machinecare_test`; needs its migrations applied, and Redis and Mailpit running for the auth email tests): `pnpm test:db`
+- Worker (auth email queue; needs `DATABASE_AUTH_URL`, `REDIS_URL`, `AUTH_EMAIL_KEYS`, SMTP settings): `pnpm --filter @machinecare/api build && pnpm --filter @machinecare/api start:worker`
 - Build: `pnpm --filter @machinecare/api build`, `pnpm --filter @machinecare/web build`
 - Prisma Client: `pnpm --filter @machinecare/api generate` (also run by build, typecheck and test:db)
 - Migrate the local development database: `pnpm --filter @machinecare/api migrate:deploy`

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Tx } from './prisma.js';
 
-// D-066: the only way to insert into memberships and audit_log. Prisma's create() sends every
+// D-066: the only way to insert into memberships, audit_log and auth_email_outbox (D-069). Prisma's create() sends every
 // schema @default itself, including memberships.status (D-062) and audit_log.at (D-064), which
 // no application role may set, so those calls are refused. These functions leave both columns
 // out so the database always sets them, take only parameterised values, and run inside the
@@ -47,6 +47,34 @@ export interface NewAuditEntry {
   after?: unknown;
   requestId?: string;
   underGracePolicy?: boolean;
+}
+
+export interface NewAuthEmail {
+  /** Made by the caller, because the encrypted payload is bound to it (D-069). */
+  id: string;
+  kind:
+    | 'invitation'
+    | 'password_reset'
+    | 'email_change_confirm'
+    | 'email_change_notice'
+    | 'mfa_reset_notice';
+  toEmail: string;
+  payload: { keyId: string; payload: Buffer } | null;
+  tokenExpiresAt: Date | null;
+}
+
+/**
+ * Queues a sign-in email row (D-049, D-069). Leaves created_at, attempts and next_attempt_at
+ * to the database, which no inserting role may set. Row-level security decides which role
+ * may queue which kind. Use queueAuthEmail() in src/common/auth-email, which encrypts.
+ */
+export async function insertAuthEmail(tx: Tx, e: NewAuthEmail): Promise<void> {
+  await tx.$executeRaw`
+    INSERT INTO app.auth_email_outbox
+      (id, kind, to_email, payload_enc, payload_key_id, token_expires_at)
+    VALUES
+      (${e.id}::uuid, ${e.kind}, ${e.toEmail}::app.citext, ${e.payload?.payload ?? null}::bytea,
+       ${e.payload?.keyId ?? null}, ${e.tokenExpiresAt}::timestamptz)`;
 }
 
 const json = (value: unknown): string | null =>

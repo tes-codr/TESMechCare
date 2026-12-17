@@ -45,9 +45,10 @@ jobs:
         # Writes .env and docker/seaweedfs/s3.json with random values; prints names only.
         run: pnpm setup:local
 
-      - name: Start PostgreSQL and Redis
-        # Healthy only after the roles bootstrap has created machinecare_test and machinecare_shadow.
-        run: docker compose up -d --wait postgres redis
+      - name: Start PostgreSQL, Redis and Mailpit
+        # PostgreSQL is healthy only after the roles bootstrap has created machinecare_test and
+        # machinecare_shadow. Mailpit receives the auth emails in the end-to-end test (D-069).
+        run: docker compose up -d --wait postgres redis mailpit
 
       - name: Apply migrations
         run: |

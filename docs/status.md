@@ -10,7 +10,13 @@ M1-5 (Foundations) in progress. Part 1 done 17-Dec-2026, each item committed wit
 - (f) the shared components and page layout;
 - `pnpm setup:local add-missing`.
 
-Part 2, the design of (d), the auth email queue: SQL shown for approval, not run. Migration SQL is shown and approved before it is run, including locally (D-056).
+(d), the auth email queue: approved with corrections (D-069), migration `20261217120000_m1_5_auth_email_outbox` applied locally, and built:
+- worker, sweep and expiry;
+- per-role row-level security;
+- keyring `AUTH_EMAIL_KEYS`;
+- end-to-end test through BullMQ, Redis and Mailpit.
+
+M1-5 is done when this is pushed and CI passes. Not started: M1-6. Migration SQL is shown and approved before it is run, including locally (D-056).
 
 ## Milestones
 | Milestone | Scope | Done when |
@@ -101,5 +107,8 @@ Every task from M1-6 on includes its screens from `docs/architecture.md` section
 
 ## Known issues
 - The local `.env` created on 16-Dec-2026 has `REDIS_URL` pointing at port 6379, which on this machine is a native Redis service. Change that one line to `redis://127.0.0.1:63790` by hand before M1-5 (do not recreate `.env`: new passwords would not match the running databases). Claude Code cannot read or edit `.env`.
+- Decide how long sent and failed `auth_email_outbox` rows are kept. They hold email addresses, and no role may delete them today, so they stay forever. Needs a retention period and a clean-up job (with a role that may delete only old finished rows) before the pilot.
+- The emergency key-rotation command (architecture 8.2) is written as steps only; it is built in M1-8 with invitations and resets.
+- `bullmq` 6.7.15 depends on `node-abort-controller` 3.1.1, which is marked deprecated. It is a transitive dependency; check again when `bullmq` is next updated.
 - No Playwright yet: it arrives with the first journey in M1-6. Mantine is in, behind the shared components (M1-5 f).
 - The settings schemas (M1-5 c) live in `apps/api/src/common/settings/schemas.ts`, not `packages/shared` as architecture 3.3 says. `packages/shared` is TypeScript source with imports that have no file extension, which the compiled API cannot load. Move the schemas when the settings screens arrive (M1-10, M1-11) and the shared package is given a build or `.js` import paths.

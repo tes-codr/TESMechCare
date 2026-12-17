@@ -38,14 +38,20 @@ model audit_log {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model auth_email_outbox {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  kind        String
-  to_email    String    @db.Citext
-  payload_enc Bytes?
-  created_at  DateTime  @default(now()) @db.Timestamptz(6)
-  sent_at     DateTime? @db.Timestamptz(6)
-  attempts    Int       @default(0)
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind             String
+  to_email         String    @db.Citext
+  payload_enc      Bytes?
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  sent_at          DateTime? @db.Timestamptz(6)
+  attempts         Int       @default(0)
+  token_expires_at DateTime? @db.Timestamptz(6)
+  failed_at        DateTime? @db.Timestamptz(6)
+  payload_key_id   String?
+  next_attempt_at  DateTime  @default(now()) @db.Timestamptz(6)
 
+  @@index([token_expires_at], map: "auth_email_outbox_expiring", where: raw("(payload_enc IS NOT NULL)"))
+  @@index([next_attempt_at], map: "auth_email_outbox_pending", where: raw("((sent_at IS NULL) AND (failed_at IS NULL))"))
   @@schema("app")
 }
 

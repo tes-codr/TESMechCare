@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { insertAuditEntry, insertMembership } from './inserts.js';
+import { insertAuditEntry, insertAuthEmail, insertMembership } from './inserts.js';
 import { testPools } from './testing/test-databases.js';
 
 // D-066: Prisma 7 sends every @default it knows itself (only dbgenerated() defaults are left to
@@ -37,6 +37,13 @@ const EXCEPTIONS: { table: string; column: string; roles: string[]; handledBy: s
     roles: ['mc_app', 'mc_auth', 'mc_platform'],
     handledBy: insertAuditEntry.name,
   },
+  // D-069: a queued email always starts unsent, due now, with no attempts.
+  ...['created_at', 'attempts', 'next_attempt_at'].map((column) => ({
+    table: 'auth_email_outbox',
+    column,
+    roles: ['mc_app', 'mc_auth', 'mc_platform'],
+    handledBy: insertAuthEmail.name,
+  })),
 ];
 
 /** Columns with a Prisma-side @default (not dbgenerated) in each model of schema "app". */
@@ -67,7 +74,11 @@ describe('Prisma defaults against INSERT grants (D-066)', () => {
   });
 
   it('every exception is handled by a db-layer insert function', () => {
-    expect(EXCEPTIONS.map((e) => e.handledBy)).toEqual(['insertMembership', 'insertAuditEntry']);
+    expect([...new Set(EXCEPTIONS.map((e) => e.handledBy))]).toEqual([
+      'insertMembership',
+      'insertAuditEntry',
+      'insertAuthEmail',
+    ]);
   });
 
   it('no Prisma-writing role is sent a default column it cannot insert', async () => {

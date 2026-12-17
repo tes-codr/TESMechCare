@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { AuthEmailKeyring } from './auth-email/keyring.js';
 import { requireEnv } from './env.js';
 
 // Local tooling from D-065: required variables, `pnpm setup:local` and the secret check.
@@ -73,7 +74,7 @@ describe('pnpm setup:local', () => {
     const values = [...generated.values()];
     const output = result.stdout + result.stderr;
 
-    expect(placeholderNames.length).toBe(11);
+    expect(placeholderNames.length).toBe(12);
     expect(/^[A-Z][A-Z0-9_]*=CHANGE_ME$/m.test(env)).toBe(false);
     expect(generated.size).toBe(placeholderNames.length);
     expect(values.every((value) => value.length > 0)).toBe(true);
@@ -84,6 +85,10 @@ describe('pnpm setup:local', () => {
     const s3Text = readFileSync(join(root, 'docker/seaweedfs/s3.json'), 'utf8');
     const s3Values = ['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].map((n) => generated.get(n));
     expect(s3Values.every((value) => value !== undefined && s3Text.includes(value))).toBe(true);
+
+    // The auth email keyring is a valid one-key keyring (D-069).
+    const keyring = AuthEmailKeyring.parse(generated.get('AUTH_EMAIL_KEYS') ?? '');
+    expect(keyring.currentKeyId).toBe('k1');
   });
 
   it('refuses to overwrite an existing .env', () => {
@@ -138,8 +143,8 @@ describe('pnpm setup:local', () => {
       const added = [...example].filter(([name]) => !kept.has(name));
       const secrets = added.filter(([, v]) => v === 'CHANGE_ME').map(([n]) => values.get(n) ?? '');
       const settings = added.filter(([, v]) => v !== 'CHANGE_ME');
-      // 11 placeholders, minus the three already in .env (one of them still CHANGE_ME).
-      expect(secrets.length).toBe(8);
+      // 12 placeholders, minus the three already in .env (one of them still CHANGE_ME).
+      expect(secrets.length).toBe(9);
       expect(secrets.every((v) => v.length >= 32 && v !== 'CHANGE_ME')).toBe(true);
       expect(new Set(secrets).size).toBe(secrets.length);
       expect(settings.every(([name, value]) => values.get(name) === value)).toBe(true);

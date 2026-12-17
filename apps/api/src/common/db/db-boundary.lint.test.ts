@@ -123,6 +123,8 @@ describe('Prisma insert ban on memberships and audit_log', () => {
     "tx['memberships']['create']({ data: {} });",
     "tx.audit_log['createMany']({ data: [] });",
     "tx['memberships'].upsert({ where: {}, create: {}, update: {} });",
+    'tx.auth_email_outbox.create({ data: {} });',
+    'tx.auth_email_outbox.createMany({ data: [] });',
     'const create = tx.audit_log.create;',
   ])('fails outside src/common/db: %s', async (code) => {
     expect(await banned(code)).toHaveLength(1);

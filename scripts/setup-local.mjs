@@ -20,11 +20,14 @@ function fail(message) {
   process.exit(1);
 }
 
-/** Random values: base64 for the MFA key (32 bytes), URL-safe text for everything else. */
+/**
+ * Random values: base64 for the MFA key (32 bytes), a one-key keyring `k1:<base64 32 bytes>`
+ * for AUTH_EMAIL_KEYS (D-069), URL-safe text for everything else.
+ */
 function randomValue(name) {
-  return name === 'MFA_ENCRYPTION_KEY'
-    ? randomBytes(32).toString('base64')
-    : randomBytes(24).toString('base64url');
+  if (name === 'MFA_ENCRYPTION_KEY') return randomBytes(32).toString('base64');
+  if (name === 'AUTH_EMAIL_KEYS') return `k1:${randomBytes(32).toString('base64')}`;
+  return randomBytes(24).toString('base64url');
 }
 
 function createEnv() {

@@ -8,3 +8,5 @@ allowBuilds:
   '@swc/core': true
   '@prisma/engines': true
   prisma: true
+  # Optional native speed-up for BullMQ's message encoding; the pure JavaScript fallback is used.
+  msgpackr-extract: false

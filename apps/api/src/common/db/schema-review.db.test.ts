@@ -413,14 +413,28 @@ describe('Item 2: CHECK constraints with nullable columns (D-044)', () => {
       }),
     ).rejects.toMatchObject({ code: '23514' });
 
-    // mc_app may insert into the sign-in email outbox (it cannot read it back).
+    // An inserter can never create a sent row: since D-069 the column grant refuses sent_at
+    // (42501) before the CHECK is reached.
     await expect(
       inTx(db.app, {}, (c) =>
         c.query(
           `INSERT INTO app.auth_email_outbox (kind, to_email, payload_enc, sent_at)
-           VALUES ('password_reset', 'x@example.test', '\\x01', now())`,
+           VALUES ('invitation', 'x@example.test', '\\x01', now())`,
         ),
       ),
+    ).rejects.toMatchObject({ code: '42501' });
+    // The CHECK itself: mc_auth cannot mark a row sent while its payload is still there.
+    await expect(
+      inTx(db.auth, {}, async (c) => {
+        const id = randomUUID();
+        await c.query(
+          `INSERT INTO app.auth_email_outbox (id, kind, to_email, payload_enc, payload_key_id,
+                                              token_expires_at)
+           VALUES ($1, 'password_reset', 'x@example.test', '\\x01', 'k1', now() + interval '1 hour')`,
+          [id],
+        );
+        return c.query('UPDATE app.auth_email_outbox SET sent_at = now() WHERE id = $1', [id]);
+      }),
     ).rejects.toMatchObject({ code: '23514' });
   });
 });
