@@ -20,6 +20,14 @@ const SECURITY_DEFINER_ALLOW_LIST = [
     grantees: ['mc_auth', 'mc_lookup'],
   },
   {
+    // M1-8 (D-072): tenant name, invited email and whether the link can be used.
+    schema: 'app',
+    signature: 'invitation_details(p_token_hash bytea)',
+    owner: 'mc_lookup',
+    config: ['search_path=pg_catalog, app, pg_temp'],
+    grantees: ['mc_auth', 'mc_lookup'],
+  },
+  {
     schema: 'app',
     signature: 'platform_read_tenant_audit(p_tenant_id uuid, p_reason text, p_limit integer)',
     owner: 'mc_lookup',

@@ -43,10 +43,12 @@ async function invite(email: string, expiresIn = '1 day', tenantId = tenant): Pr
   await inTenant(
     db.app,
     async (c) => {
+      // Membership emails are stored lower-case and trimmed (D-072); the invitation keeps the
+      // address as given, so accept_invitation's case-insensitive match is still tested.
       await c.query(
         `INSERT INTO app.memberships (id, tenant_id, display_name, contact_email, kind)
          VALUES ($1, $2, 'Invitee', $3, 'staff')`,
-        [membershipId, tenantId, email],
+        [membershipId, tenantId, email.trim().toLowerCase()],
       );
       await c.query(
         `INSERT INTO app.invitations (tenant_id, membership_id, email, token_hash, expires_at)

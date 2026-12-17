@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { normaliseEmail } from '../email.js';
 import type { Tx } from './prisma.js';
 
 // D-066: the only way to insert into memberships, audit_log and auth_email_outbox (D-069). Prisma's create() sends every
@@ -16,21 +17,27 @@ export interface NewMembership {
   kind: 'staff' | 'distributor';
   /** Required for distributor memberships, absent for staff (table CHECK). */
   distributorId?: string;
+  /** E.164, such as +919876543210. Contact only, never a sign-in name (D-072). */
+  contactPhone?: string;
   canApproveEstimates?: boolean;
   createdBy?: string;
 }
 
-/** Inserts an invited membership with no user (D-062) and returns its ID. */
+/**
+ * Inserts an invited membership with no user (D-062) and returns its ID. The email is stored
+ * lower-case and trimmed; one membership per email per tenant (D-072): a duplicate fails with
+ * a unique violation on memberships_one_per_email_per_tenant.
+ */
 export async function insertMembership(tx: Tx, m: NewMembership): Promise<string> {
   const id = randomUUID();
   await tx.$executeRaw`
     INSERT INTO app.memberships
-      (id, tenant_id, display_name, contact_email, kind, distributor_id, can_approve_estimates,
-       created_by)
+      (id, tenant_id, display_name, contact_email, contact_phone, kind, distributor_id,
+       can_approve_estimates, created_by)
     VALUES
-      (${id}::uuid, ${m.tenantId}::uuid, ${m.displayName}, ${m.contactEmail}::app.citext,
-       ${m.kind}, ${m.distributorId ?? null}::uuid, ${m.canApproveEstimates ?? false}::boolean,
-       ${m.createdBy ?? null}::uuid)`;
+      (${id}::uuid, ${m.tenantId}::uuid, ${m.displayName}, ${normaliseEmail(m.contactEmail)}::app.citext,
+       ${m.contactPhone ?? null}, ${m.kind}, ${m.distributorId ?? null}::uuid,
+       ${m.canApproveEstimates ?? false}::boolean, ${m.createdBy ?? null}::uuid)`;
   return id;
 }
 
