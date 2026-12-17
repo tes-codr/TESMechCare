@@ -46,8 +46,8 @@ describe('pnpm setup:local', () => {
     return root;
   }
 
-  const run = (root: string) =>
-    spawnSync(process.execPath, [join(root, 'scripts/setup-local.mjs')], {
+  const run = (root: string, ...args: string[]) =>
+    spawnSync(process.execPath, [join(root, 'scripts/setup-local.mjs'), ...args], {
       cwd: root,
       encoding: 'utf8',
       env: { PATH: process.env['PATH'] ?? '' },
@@ -73,7 +73,7 @@ describe('pnpm setup:local', () => {
     const values = [...generated.values()];
     const output = result.stdout + result.stderr;
 
-    expect(placeholderNames.length).toBe(9);
+    expect(placeholderNames.length).toBe(11);
     expect(/^[A-Z][A-Z0-9_]*=CHANGE_ME$/m.test(env)).toBe(false);
     expect(generated.size).toBe(placeholderNames.length);
     expect(values.every((value) => value.length > 0)).toBe(true);
@@ -93,6 +93,88 @@ describe('pnpm setup:local', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('.env already exists');
     expect(readFileSync(join(root, '.env'), 'utf8')).toBe('KEEP=me\n');
+  });
+
+  describe('add-missing', () => {
+    const assignments = (text: string) =>
+      new Map(
+        [...text.matchAll(/^([A-Z][A-Z0-9_]*)=(.*)$/gm)].map((m) => [m[1] ?? '', m[2] ?? '']),
+      );
+
+    /** An older .env: two secrets and one setting kept, one kept as CHANGE_ME, the rest absent. */
+    function olderEnv(root: string): { before: string; kept: Map<string, string> } {
+      const kept = new Map([
+        ['MC_APP_PASSWORD', randomBytes(18).toString('base64url')],
+        ['MC_OWNER_PASSWORD', randomBytes(18).toString('base64url')],
+        ['API_PORT', '4000'],
+        ['MC_AUTH_PASSWORD', 'CHANGE_ME'],
+      ]);
+      // No final newline, to prove the appended block starts on its own line.
+      const before = [...kept].map(([n, v]) => `${n}=${v}`).join('\n');
+      writeFileSync(join(root, '.env'), before);
+      return { before, kept };
+    }
+
+    // True/false and counts only, so a failure never prints a value from .env.
+    it('appends only the missing variables, changes nothing already there and prints no value', () => {
+      const root = sandbox();
+      const { before, kept } = olderEnv(root);
+      const result = run(root, '--add-missing');
+      expect(result.status).toBe(0);
+
+      const after = readFileSync(join(root, '.env'), 'utf8');
+      const example = assignments(readFileSync(join(root, '.env.example'), 'utf8'));
+      const values = assignments(after);
+      const output = result.stdout + result.stderr;
+
+      // Existing text is an unchanged prefix, including the kept CHANGE_ME and the setting.
+      expect(after.startsWith(`${before}\n`)).toBe(true);
+      expect([...kept].every(([name, value]) => values.get(name) === value)).toBe(true);
+      // Every example variable is now assigned exactly once.
+      expect([...example.keys()].every((name) => values.has(name))).toBe(true);
+      const counts = [...after.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]);
+      expect(counts.length).toBe(new Set(counts).size);
+      // Added secrets are random and distinct; added settings copy the example.
+      const added = [...example].filter(([name]) => !kept.has(name));
+      const secrets = added.filter(([, v]) => v === 'CHANGE_ME').map(([n]) => values.get(n) ?? '');
+      const settings = added.filter(([, v]) => v !== 'CHANGE_ME');
+      // 11 placeholders, minus the three already in .env (one of them still CHANGE_ME).
+      expect(secrets.length).toBe(8);
+      expect(secrets.every((v) => v.length >= 32 && v !== 'CHANGE_ME')).toBe(true);
+      expect(new Set(secrets).size).toBe(secrets.length);
+      expect(settings.every(([name, value]) => values.get(name) === value)).toBe(true);
+      // Names are printed, values never (old or new).
+      expect(output).toContain('SEED_USER_PASSWORD');
+      expect(
+        [...secrets, ...kept.values()].some(
+          (v) => v !== 'CHANGE_ME' && v !== '4000' && output.includes(v),
+        ),
+      ).toBe(false);
+    });
+
+    it('adds nothing the second time and leaves the file byte for byte the same', () => {
+      const root = sandbox();
+      olderEnv(root);
+      expect(run(root, 'add-missing').status).toBe(0);
+      const first = readFileSync(join(root, '.env'), 'utf8');
+      const again = run(root, 'add-missing');
+      expect(again.status).toBe(0);
+      expect(again.stdout).toContain('nothing added');
+      expect(readFileSync(join(root, '.env'), 'utf8') === first).toBe(true);
+    });
+
+    it('refuses without an existing .env and creates nothing', () => {
+      const root = sandbox();
+      const result = run(root, 'add-missing');
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('.env not found');
+      expect(
+        spawnSync(process.execPath, [
+          '-e',
+          `process.exit(require('fs').existsSync(${JSON.stringify(join(root, '.env'))}) ? 1 : 0)`,
+        ]).status,
+      ).toBe(0);
+    });
   });
 });
 

@@ -1,10 +1,13 @@
 // Local set-up (D-065).
-//   node scripts/setup-local.mjs            create .env from .env.example, then the S3 key file
-//   node scripts/setup-local.mjs s3-config  regenerate docker/seaweedfs/s3.json from .env
+//   node scripts/setup-local.mjs              create .env from .env.example, then the S3 key file
+//   node scripts/setup-local.mjs add-missing  append variables that .env.example has and .env
+//                                             lacks (also accepted as --add-missing)
+//   node scripts/setup-local.mjs s3-config    regenerate docker/seaweedfs/s3.json from .env
 // Every CHANGE_ME in .env.example becomes a random value. Values are never printed, and an
-// existing .env is never overwritten.
+// existing .env is never overwritten: add-missing only appends, and never changes or reads
+// out a line that is already there.
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -38,6 +41,37 @@ function createEnv() {
   );
   writeFileSync(envPath, content, { flag: 'wx', mode: 0o600 });
   console.log(`Created .env with ${generated.length} random values: ${generated.join(', ')}.`);
+}
+
+const ASSIGNMENT = /^([A-Z][A-Z0-9_]*)=(.*)$/gm;
+
+/**
+ * Appends every variable from .env.example that .env does not assign, with a random value for
+ * CHANGE_ME and the example's value otherwise. Existing lines are never rewritten (the file is
+ * opened for appending only), even when their value is empty or CHANGE_ME.
+ */
+function addMissing() {
+  if (!existsSync(envPath)) fail('.env not found. Run `pnpm setup:local` first.');
+  const current = readFileSync(envPath, 'utf8');
+  const present = new Set([...current.matchAll(ASSIGNMENT)].map((m) => m[1]));
+  const missing = [...readFileSync(examplePath, 'utf8').matchAll(ASSIGNMENT)].filter(
+    ([, name]) => !present.has(name),
+  );
+  if (missing.length === 0) {
+    console.log('.env already has every variable from .env.example; nothing added.');
+    return;
+  }
+  const lines = missing.map(([, name, value]) =>
+    value === 'CHANGE_ME' ? `${name}=${randomValue(name)}` : `${name}=${value}`,
+  );
+  const separator = current.length === 0 || current.endsWith('\n') ? '' : '\n';
+  appendFileSync(
+    envPath,
+    `${separator}\n# Added by \`pnpm setup:local add-missing\` (values from .env.example; CHANGE_ME randomised)\n${lines.join('\n')}\n`,
+  );
+  console.log(
+    `Added ${missing.length} missing variables to .env: ${missing.map(([, name]) => name).join(', ')}.`,
+  );
 }
 
 function readEnv() {
@@ -77,8 +111,10 @@ const command = process.argv[2];
 if (command === undefined) {
   createEnv();
   writeS3Config();
+} else if (command === 'add-missing' || command === '--add-missing') {
+  addMissing();
 } else if (command === 's3-config') {
   writeS3Config();
 } else {
-  fail(`Unknown command "${command}". Use no argument or "s3-config".`);
+  fail(`Unknown command "${command}". Use no argument, "add-missing" or "s3-config".`);
 }
