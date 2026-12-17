@@ -91,4 +91,36 @@ export default tseslint.config(
       globals: { ...globals.browser },
     },
   },
+  {
+    // Screens use Mantine only through the shared components, and directly only for layout
+    // (D-021, architecture 10). The components folder itself wraps Mantine.
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/components/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@mantine/core',
+              allowImportNames: [
+                'Box',
+                'Center',
+                'Container',
+                'Divider',
+                'Flex',
+                'Grid',
+                'Group',
+                'SimpleGrid',
+                'Space',
+                'Stack',
+              ],
+              message:
+                'Use the shared components in src/components; Mantine directly only for layout (D-021).',
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

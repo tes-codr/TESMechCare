@@ -76,6 +76,34 @@ describe('test skip ban', () => {
   });
 });
 
+// D-021: web screens use Mantine through the shared components; directly only for layout.
+describe('web Mantine boundary (D-021)', () => {
+  const screen = 'apps/web/src/areas/staff/probe.tsx';
+  const mantineErrors = (code: string, file = screen) =>
+    restrictedImportErrors(`${code}\nexport const x = 1;\n`, file);
+
+  it.each([
+    "import { Button } from '@mantine/core';",
+    "import { TextInput, Stack } from '@mantine/core';",
+    "import { Badge as B } from '@mantine/core';",
+  ])('fails in a screen: %s', async (code) => {
+    expect(await mantineErrors(code)).toHaveLength(1);
+  });
+
+  it('allows layout primitives in a screen', async () => {
+    expect(await mantineErrors("import { Stack, Group, Grid } from '@mantine/core';")).toEqual([]);
+  });
+
+  it('allows any Mantine import inside the shared components', async () => {
+    expect(
+      await mantineErrors(
+        "import { Button } from '@mantine/core';",
+        'apps/web/src/components/Probe.tsx',
+      ),
+    ).toEqual([]);
+  });
+});
+
 // D-066: memberships and audit_log rows are inserted only with insertMembership() and
 // insertAuditEntry(), because Prisma would send columns no application role may set.
 describe('Prisma insert ban on memberships and audit_log', () => {

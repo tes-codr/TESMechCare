@@ -1,0 +1,33 @@
+import { Badge } from '@mantine/core';
+
+// One look for every status in the app. Each status has a label and a colour; colour is never
+// the only signal, the label is always shown. An unknown status shows its raw value in grey
+// instead of guessing a meaning.
+
+export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
+
+const TONE_COLOUR: Record<StatusTone, string> = {
+  neutral: 'gray',
+  info: 'blue',
+  success: 'green',
+  warning: 'yellow',
+  danger: 'red',
+};
+
+/** Statuses used so far (memberships, tenants, modules). Later tasks add theirs. */
+export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
+  invited: { label: 'Invited', tone: 'info' },
+  active: { label: 'Active', tone: 'success' },
+  suspended: { label: 'Suspended', tone: 'warning' },
+  inactive: { label: 'Inactive', tone: 'neutral' },
+  deactivated: { label: 'Deactivated', tone: 'neutral' },
+};
+
+export function StatusBadge({ status }: { status: string }) {
+  const known = Object.hasOwn(STATUSES, status) ? STATUSES[status] : undefined;
+  return (
+    <Badge color={TONE_COLOUR[known?.tone ?? 'neutral']} variant="light" data-status={status}>
+      {known?.label ?? status}
+    </Badge>
+  );
+}

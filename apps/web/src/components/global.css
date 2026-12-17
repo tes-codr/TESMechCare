@@ -1,0 +1,16 @@
+/* Skip link: hidden until focused with the keyboard (BRD 22.8). */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 1000;
+  padding: 8px 12px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+  outline: 2px solid var(--mantine-primary-color-filled);
+}

@@ -2,7 +2,15 @@
 
 ## In progress
 M1-1 to M1-4 done. The M1 migration `20261216120000_m1_platform` is frozen (D-062): every schema change is a new migration. CI runs on every push (https://github.com/tes-codr/TESMechCare, D-067). Inserts into `memberships` and `audit_log` go only through the db layer's insert functions (D-066).
-M1-5 (Foundations) in progress: part 1 builds (a), (b), (c), (e), (f) and `setup:local --add-missing`; part 2 is the design of (d), the auth email queue, shown for approval before any SQL is run. Migration SQL is shown and approved before it is run, including locally (D-056).
+M1-5 (Foundations) in progress. Part 1 done 17-Dec-2026, each item committed with `pnpm check` and `pnpm test:db` passing:
+- (a) `audit.record` and its test helper;
+- (b) the permission map (D-068: grants to confirm);
+- (c) the error format, typed settings and `Idempotency-Key`;
+- (e) the seed (`pnpm --filter @machinecare/api seed`);
+- (f) the shared components and page layout;
+- `pnpm setup:local add-missing`.
+
+Part 2, the design of (d), the auth email queue: SQL shown for approval, not run. Migration SQL is shown and approved before it is run, including locally (D-056).
 
 ## Milestones
 | Milestone | Scope | Done when |
@@ -93,4 +101,5 @@ Every task from M1-6 on includes its screens from `docs/architecture.md` section
 
 ## Known issues
 - The local `.env` created on 16-Dec-2026 has `REDIS_URL` pointing at port 6379, which on this machine is a native Redis service. Change that one line to `redis://127.0.0.1:63790` by hand before M1-5 (do not recreate `.env`: new passwords would not match the running databases). Claude Code cannot read or edit `.env`.
-- No Playwright or Mantine yet: Mantine arrives in M1-5 (Foundations), Playwright with the first journey in M1-6.
+- No Playwright yet: it arrives with the first journey in M1-6. Mantine is in, behind the shared components (M1-5 f).
+- The settings schemas (M1-5 c) live in `apps/api/src/common/settings/schemas.ts`, not `packages/shared` as architecture 3.3 says. `packages/shared` is TypeScript source with imports that have no file extension, which the compiled API cannot load. Move the schemas when the settings screens arrive (M1-10, M1-11) and the shared package is given a build or `.js` import paths.
