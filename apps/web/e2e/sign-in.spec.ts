@@ -63,6 +63,7 @@ test('sign in, choose an organisation, and sign out another session', async ({ p
 
   await page.goto('/account');
   await expect(page.getByRole('heading', { level: 1, name: 'My account' })).toBeVisible();
+  await expect(page.getByText('Use three or four random words.')).toBeVisible();
   const others = page.locator('[data-session="other"]');
   await expect(others.first()).toBeVisible();
   await screens(page, 'my-account');

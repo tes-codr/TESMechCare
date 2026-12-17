@@ -98,7 +98,7 @@ function PasswordPanel() {
             label="New password"
             name="newPassword"
             autoComplete="new-password"
-            description="At least 12 characters. A long phrase is easy to remember."
+            description="At least 12 characters. Use three or four random words."
             value={next}
             onChange={setNext}
             required

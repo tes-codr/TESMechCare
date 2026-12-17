@@ -17,7 +17,13 @@ const appModule = () =>
   AppModule.register({
     app: unusedDb(),
     auth: unusedDb(),
-    config: { appEnv: 'test', appOrigin: 'http://localhost:5173', trustedProxies: [] },
+    config: {
+      appEnv: 'test',
+      appOrigin: 'http://localhost:5173',
+      trustedProxies: [],
+      allowAdminWithoutMfa: true,
+      warnings: [],
+    },
     redis: null,
     pwnedPasswordsUrl: 'http://127.0.0.1:1/range/',
   });

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Redis } from 'ioredis';
 import { AppModule } from './app.module.js';
@@ -11,6 +12,7 @@ import { configureApp } from './common/http/configure-app.js';
 // locally: `start:local` passes the repo's .env to Node).
 
 async function bootstrap(): Promise<void> {
+  // Refuses to start on a bad or forbidden ALLOW_ADMIN_WITHOUT_MFA (D-071).
   const config = loadAppConfig();
   const clients = createDbClients();
   // Commands fail at once while Redis is down, so the in-memory limiter takes over (8.2).
@@ -31,6 +33,7 @@ async function bootstrap(): Promise<void> {
     ),
     config,
   );
+  for (const warning of config.warnings) new Logger('Startup').warn(warning);
   await app.listen(Number(process.env['API_PORT'] ?? 3000));
 }
 

@@ -3,7 +3,7 @@ import type { Redis } from 'ioredis';
 import { permissionsOf, platformPermissionsOf } from '../access/permissions.js';
 import type { RequestAccess } from '../access/require-permission.js';
 import type { AuditService } from '../audit/audit.service.js';
-import { type AppConfig, allowsSignInWithoutMfa } from '../config/app-config.js';
+import type { AppConfig } from '../config/app-config.js';
 import type { DbClient } from '../db/prisma.js';
 import { withTenant } from '../db/transactions.js';
 import { normaliseEmail } from '../email.js';
@@ -40,7 +40,7 @@ import {
 //  7 no password, token or typed email is logged or audited; a lock is audited once;
 //  8 network calls (breach check) run outside transactions, with a short timeout;
 //  9 a password change ends every session, the current one included;
-// 10 people who need MFA may sign in only in local, test and CI environments until M1-7;
+// 10 people who need MFA may sign in only where the config allows it until M6 (D-071);
 // 11 one tenant: straight in; several: choose; none: told so; TES admin: no tenant.
 
 export interface AuthServiceOptions {
@@ -148,7 +148,7 @@ export class AuthService {
     const access = await loadUserAccess(this.options.auth, user.id);
     if (!access)
       throw new AppError('INVALID_CREDENTIALS', 'The email address or password is not correct');
-    if (needsAdminRules(access) && !allowsSignInWithoutMfa(this.options.config.appEnv)) {
+    if (needsAdminRules(access) && !this.options.config.allowAdminWithoutMfa) {
       await this.record(
         user.id,
         'auth.sign_in_refused',
@@ -218,7 +218,7 @@ export class AuthService {
     );
     if (now - row.last_seen_at.getTime() > idleSeconds * 1_000) return end('idle_timeout');
     if (now >= absoluteEnd) return end('absolute_timeout');
-    if (needsAdminRules(user) && !allowsSignInWithoutMfa(this.options.config.appEnv)) {
+    if (needsAdminRules(user) && !this.options.config.allowAdminWithoutMfa) {
       return end('mfa_required');
     }
 

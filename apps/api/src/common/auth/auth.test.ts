@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { allowsSignInWithoutMfa, appEnv, loadAppConfig } from '../config/app-config.js';
+import { APP_ENVS, adminWithoutMfaAllowed, loadAppConfig } from '../config/app-config.js';
 import { clientIp } from './auth.controller.js';
 import { checkBreachedPassword } from './breach-check.js';
 import { ConcurrencyGate } from './concurrency-gate.js';
@@ -37,21 +37,74 @@ describe('rule 1: the Argon2 gate limits checks running at once', () => {
   });
 });
 
-describe('rule 10: environments that allow sign-in without MFA', () => {
-  it('only local, test and CI; anything missing or unknown counts as production', () => {
+describe('D-071: admin sign-in without MFA, by environment', () => {
+  const config = (env: Record<string, string>) =>
+    loadAppConfig({ APP_URL: 'http://x.test', ...env });
+
+  it('local, test and ci: allowed, with or without the flag', () => {
+    for (const APP_ENV of ['local', 'test', 'ci']) {
+      expect(config({ APP_ENV }).allowAdminWithoutMfa).toBe(true);
+      expect(config({ APP_ENV, ALLOW_ADMIN_WITHOUT_MFA: 'false' }).allowAdminWithoutMfa).toBe(true);
+    }
+  });
+
+  it('staging: refused by default and with false; allowed with true, with a start-up warning', () => {
+    expect(config({ APP_ENV: 'staging' })).toMatchObject({
+      allowAdminWithoutMfa: false,
+      warnings: [],
+    });
     expect(
-      ['local', 'test', 'ci'].map((e) => allowsSignInWithoutMfa(appEnv({ APP_ENV: e }))),
-    ).toEqual([true, true, true]);
-    for (const value of ['staging', 'production', undefined, '', 'LOCAL', 'dev']) {
-      expect(allowsSignInWithoutMfa(appEnv(value === undefined ? {} : { APP_ENV: value }))).toBe(
-        false,
+      config({ APP_ENV: 'staging', ALLOW_ADMIN_WITHOUT_MFA: 'false' }).allowAdminWithoutMfa,
+    ).toBe(false);
+    const allowed = config({ APP_ENV: 'staging', ALLOW_ADMIN_WITHOUT_MFA: 'true' });
+    expect(allowed.allowAdminWithoutMfa).toBe(true);
+    expect(allowed.warnings).toHaveLength(1);
+    expect(allowed.warnings[0]).toMatch(/ALLOW_ADMIN_WITHOUT_MFA=true.*Demo data only/);
+  });
+
+  it('production, missing or unknown APP_ENV: always refused', () => {
+    for (const env of [
+      { APP_ENV: 'production' },
+      {},
+      { APP_ENV: '' },
+      { APP_ENV: 'prod' },
+      { APP_ENV: 'LOCAL' },
+    ]) {
+      expect(config(env)).toMatchObject({ appEnv: 'production', allowAdminWithoutMfa: false });
+    }
+  });
+
+  it('refuses to start with the flag true where APP_ENV is production, missing or unknown', () => {
+    for (const env of [{ APP_ENV: 'production' }, {}, { APP_ENV: 'prod' }]) {
+      expect(() => config({ ...env, ALLOW_ADMIN_WITHOUT_MFA: 'true' })).toThrow(
+        /ALLOW_ADMIN_WITHOUT_MFA=true is refused here/,
       );
     }
   });
 
+  it('refuses to start with a flag that is neither true nor false', () => {
+    for (const value of ['yes', '1', 'TRUE', 'True ']) {
+      expect(() => config({ APP_ENV: 'staging', ALLOW_ADMIN_WITHOUT_MFA: value })).toThrow(
+        /must be true or false/,
+      );
+    }
+  });
+
+  it('adminWithoutMfaAllowed is the one rule', () => {
+    expect(
+      APP_ENVS.map((e) => [e, adminWithoutMfaAllowed(e, false), adminWithoutMfaAllowed(e, true)]),
+    ).toEqual([
+      ['local', true, true],
+      ['test', true, true],
+      ['ci', true, true],
+      ['staging', false, true],
+      ['production', false, false],
+    ]);
+  });
+
   it('reads the app origin and the trusted proxies', () => {
     expect(
-      loadAppConfig({
+      config({
         APP_URL: 'http://localhost:5173/',
         APP_ENV: 'local',
         TRUSTED_PROXIES: '10.0.0.0/8, 127.0.0.1',
@@ -60,8 +113,10 @@ describe('rule 10: environments that allow sign-in without MFA', () => {
       appEnv: 'local',
       appOrigin: 'http://localhost:5173',
       trustedProxies: ['10.0.0.0/8', '127.0.0.1'],
+      allowAdminWithoutMfa: true,
+      warnings: [],
     });
-    expect(loadAppConfig({ APP_URL: 'https://app.example.test' }).trustedProxies).toEqual([]);
+    expect(config({}).trustedProxies).toEqual([]);
   });
 });
 

@@ -239,39 +239,64 @@ describe('rule 7: no password, token or typed email in logs or audit; locks audi
   });
 });
 
-describe('rule 10: until MFA (M1-7), admins sign in only in local, test and CI environments', () => {
-  it('refuses tenant admins and TES admins elsewhere; allows them in test; allows other users everywhere', async () => {
-    const tenantAdmin = await newUser(pools);
-    await addMember(pools, tenantA, tenantAdmin, ['tenant_admin']);
-    const tesAdmin = await newUser(pools);
-    await makeTesAdmin(pools, tesAdmin.id);
-    const engineer = await newUser(pools);
-    await addMember(pools, tenantA, engineer, ['engineer']);
+describe('rule 10 and D-071: admin sign-in without MFA, by environment (MFA arrives in M6)', () => {
+  const cases = [
+    { appEnv: 'local', allowAdminWithoutMfa: undefined, admins: 'allowed' },
+    { appEnv: 'test', allowAdminWithoutMfa: undefined, admins: 'allowed' },
+    { appEnv: 'ci', allowAdminWithoutMfa: undefined, admins: 'allowed' },
+    { appEnv: 'staging', allowAdminWithoutMfa: undefined, admins: 'refused' },
+    { appEnv: 'staging', allowAdminWithoutMfa: false, admins: 'refused' },
+    { appEnv: 'staging', allowAdminWithoutMfa: true, admins: 'allowed' },
+    { appEnv: 'production', allowAdminWithoutMfa: undefined, admins: 'refused' },
+  ] as const;
 
-    const inTest = browser();
-    expect((await inTest.signIn(tenantAdmin.email, tenantAdmin.password)).status).toBe(200);
-    expect((await browser().signIn(tesAdmin.email, tesAdmin.password)).status).toBe(200);
+  it.each(cases)(
+    'APP_ENV=$appEnv, ALLOW_ADMIN_WITHOUT_MFA=$allowAdminWithoutMfa: admins $admins; other users always allowed',
+    async ({ appEnv, allowAdminWithoutMfa, admins }) => {
+      const tenantAdmin = await newUser(pools);
+      await addMember(pools, tenantA, tenantAdmin, ['tenant_admin']);
+      const tesAdmin = await newUser(pools);
+      await makeTesAdmin(pools, tesAdmin.id);
+      const engineer = await newUser(pools);
+      await addMember(pools, tenantA, engineer, ['engineer']);
+      // A session made where admins are allowed (test), to carry into this environment.
+      const inTest = browser();
+      expect((await inTest.signIn(tenantAdmin.email, tenantAdmin.password)).status).toBe(200);
 
-    for (const appEnv of ['production', 'staging'] as const) {
-      const elsewhere = await startAuthApp({ appEnv });
+      const here = await startAuthApp({
+        appEnv,
+        ...(allowAdminWithoutMfa !== undefined && { allowAdminWithoutMfa }),
+      });
       try {
         for (const admin of [tenantAdmin, tesAdmin]) {
-          const result = await new Browser(elsewhere.base).signIn(admin.email, admin.password);
-          expect(result.status).toBe(403);
-          expect(result.body.code).toBe('MFA_REQUIRED');
-          expect(result.setCookies).toEqual([]);
+          const result = await new Browser(here.base).signIn(admin.email, admin.password);
+          if (admins === 'allowed') {
+            expect(result.status).toBe(200);
+          } else {
+            expect(result.status).toBe(403);
+            expect(result.body.code).toBe('MFA_REQUIRED');
+            expect(result.setCookies).toEqual([]);
+          }
         }
         expect(
-          (await new Browser(elsewhere.base).signIn(engineer.email, engineer.password)).status,
+          (await new Browser(here.base).signIn(engineer.email, engineer.password)).status,
         ).toBe(200);
-        // A session made where it was allowed does not work where it is not.
-        const carried = new Browser(elsewhere.base, inTest.ip);
+        // An admin session made elsewhere works here only where admins are allowed.
+        const carried = new Browser(here.base, inTest.ip);
         carried.cookies.set('__Host-mc_session', inTest.sessionToken ?? '');
-        expect((await carried.call('GET', '/auth/me')).status).toBe(401);
+        expect((await carried.call('GET', '/auth/me')).status).toBe(
+          admins === 'allowed' ? 200 : 401,
+        );
       } finally {
-        await elsewhere.close();
+        await here.close();
       }
-    }
+    },
+  );
+
+  it('refuses to start where APP_ENV is production with ALLOW_ADMIN_WITHOUT_MFA=true', async () => {
+    await expect(
+      startAuthApp({ appEnv: 'production', allowAdminWithoutMfa: true }),
+    ).rejects.toThrow(/ALLOW_ADMIN_WITHOUT_MFA=true is refused here/);
   });
 });
 

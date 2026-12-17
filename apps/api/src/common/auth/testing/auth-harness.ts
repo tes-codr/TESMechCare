@@ -15,7 +15,7 @@ import { Test } from '@nestjs/testing';
 import { Redis } from 'ioredis';
 import { AppModule } from '../../../app.module.js';
 import { RequirePermission, type RequestAccess } from '../../access/require-permission.js';
-import type { AppEnv } from '../../config/app-config.js';
+import { type AppEnv, loadAppConfig } from '../../config/app-config.js';
 import { createDbClient, type DbClient } from '../../db/prisma.js';
 import { testDatabaseUrl, testPools } from '../../db/testing/test-databases.js';
 import { configureApp } from '../../http/configure-app.js';
@@ -113,7 +113,12 @@ export interface AuthApp {
 }
 
 export async function startAuthApp(
-  options: { appEnv?: AppEnv; trustedProxies?: string[]; redisUrl?: string | null } = {},
+  options: {
+    appEnv?: AppEnv;
+    allowAdminWithoutMfa?: boolean;
+    trustedProxies?: string[];
+    redisUrl?: string | null;
+  } = {},
 ): Promise<AuthApp> {
   const clients: DbClient[] = [];
   const client = (role: 'app' | 'auth') => {
@@ -129,11 +134,14 @@ export async function startAuthApp(
   const breach = new BreachStub();
   await breach.start();
   const verifier = new PasswordVerifier(new ConcurrencyGate(4, 100));
-  const config = {
-    appEnv: options.appEnv ?? 'test',
-    appOrigin: ORIGIN,
-    trustedProxies: options.trustedProxies ?? ['127.0.0.1', '::1', '::ffff:127.0.0.1'],
-  };
+  const config = loadAppConfig({
+    APP_ENV: options.appEnv ?? 'test',
+    APP_URL: ORIGIN,
+    TRUSTED_PROXIES: (options.trustedProxies ?? ['127.0.0.1', '::1', '::ffff:127.0.0.1']).join(','),
+    ...(options.allowAdminWithoutMfa !== undefined && {
+      ALLOW_ADMIN_WITHOUT_MFA: String(options.allowAdminWithoutMfa),
+    }),
+  });
   const moduleRef = await Test.createTestingModule({
     imports: [
       AppModule.register({
