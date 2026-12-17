@@ -1,8 +1,12 @@
 // Fixed roles and the role-to-permission map (D-003, BRD 5, D-068). Code checks permissions,
-// never role names; a membership may hold several roles. Anything not listed is denied: an
-// unknown role, a role with no permissions, an unknown permission, or no roles at all.
-// Record scope (own distributor, assigned work) is applied separately by AccessScope (4.2).
-// Each later task adds the permissions for its own area.
+// never role names; a membership may hold several roles, whose permissions add together.
+// Anything not listed is denied: an unknown role, a role with no permissions, an unknown
+// permission, or no roles at all. Record scope (own distributor, assigned work) is applied
+// separately by AccessScope (4.2). Each later task adds the permissions for its own area.
+//
+// TES admin (platform) permissions are a separate list, granted only to an active TES admin
+// from platform_admins, never from a membership role. A tenant session holds only tenant
+// permissions and a TES admin session only platform permissions (require-permission.ts).
 
 export const STAFF_ROLES = [
   'tenant_admin',
@@ -27,6 +31,8 @@ export const PERMISSIONS = [
   'memberships.invite',
   'memberships.edit',
   'memberships.suspend',
+  /** Moving a membership to another distributor, or between staff and distributor: tenant admin only. */
+  'memberships.change_distributor',
   'roles.assign_staff',
   'roles.assign_distributor',
   'distributors.view',
@@ -55,7 +61,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   service_manager: STAFF_READ,
   contract_manager: STAFF_READ,
   engineer: ['tenant.profile.view'],
-  // Within their own distributor only (AccessScope); never staff roles.
+  // Within their own distributor only (AccessScope); never staff roles, never distributor_id.
+  // Editable fields: display name, contact email, distributor roles and status (M1-11).
   distributor_admin: [
     'tenant.profile.view',
     'memberships.view',
@@ -84,6 +91,33 @@ export function permissionsOf(
   map: PermissionMap = ROLE_PERMISSIONS,
 ): Permission[] {
   return PERMISSIONS.filter((permission) => hasPermission(roles, permission, map));
+}
+
+/** TES admin permissions, for the tasks that build them: M1-7 (MFA), M1-10 (tenants), M1-12 (audit). */
+export const PLATFORM_PERMISSIONS = [
+  // M1-7: reset a tenant admin's MFA after an identity check; approve another TES admin's reset.
+  'platform.mfa_reset.request',
+  'platform.mfa_reset.approve',
+  // M1-10: tenants, modules and platform settings.
+  'platform.tenants.view',
+  'platform.tenants.create',
+  'platform.tenants.edit',
+  'platform.tenants.suspend',
+  'platform.modules.manage',
+  'platform.settings.view',
+  'platform.settings.edit',
+  // M1-12: platform audit list, and a tenant's audit with a reason.
+  'platform.audit.view',
+  'platform.tenant_audit.read',
+] as const;
+export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
+
+/**
+ * Platform permissions of a person. Only an active TES admin (platform_admins, read on every
+ * request) has any; there are no platform roles, so membership roles can never be passed in.
+ */
+export function platformPermissionsOf(isActiveTesAdmin: boolean): PlatformPermission[] {
+  return isActiveTesAdmin === true ? [...PLATFORM_PERMISSIONS] : [];
 }
 
 /** Whether these roles may give `role` to someone (BRD 5, M1-11 rule). Unknown roles: never. */

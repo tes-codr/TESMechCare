@@ -303,7 +303,7 @@ Ownership of a lookup function is handed to `mc_lookup` by `mc_owner`, which is 
 1. **Session**: cookie → `sessions` (not revoked, within idle and absolute limits); MFA verified where required (section 8).
 2. **Tenant**: `active_tenant_id` from the session only, never from request input. Tenant `active`, membership `active`. Customer memberships also need PORTAL active.
 3. **Module**: endpoint declares its module(s); module and dependencies active, else `403 MODULE_NOT_ENTITLED`. Grace policy (D-015) checked here for writes on work orders opened before switch-off.
-4. **Permission**: endpoint declares a permission; role → permission map in code; code checks permissions, never role names.
+4. **Permission**: endpoint declares a permission; role → permission map in code; code checks permissions, never role names. TES admin permissions are a separate list with their own guard, granted from `platform_admins` only; a session is either a tenant session or a TES admin session, never both. Roles and statuses are read from the database on every request (D-068).
 5. **Record scope**: `AccessScope` filters applied by every repository query (4.2, 4.3).
 6. **Database**: `withTenant()` sets `app.tenant_id`; RLS is the safety net for step 2.
 

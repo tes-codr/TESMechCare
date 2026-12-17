@@ -8,13 +8,21 @@ import {
   ROLES,
   ROLE_PERMISSIONS,
   STAFF_ROLES,
+  PLATFORM_PERMISSIONS,
   canAssignRole,
   hasPermission,
   permissionsOf,
+  platformPermissionsOf,
 } from './permissions.js';
-import { PermissionGuard, RequirePermission } from './require-permission.js';
+import {
+  PermissionGuard,
+  PlatformPermissionGuard,
+  type RequestAccess,
+  RequirePermission,
+  RequirePlatformPermission,
+} from './require-permission.js';
 
-// D-003, BRD 5: role-to-permission map; anything not listed is denied (M1-5 b).
+// D-003, D-068, BRD 5: role-to-permission map; anything not listed is denied (M1-5 b).
 
 describe('D-003 role-to-permission map', () => {
   it('lists every role and only known permissions', () => {
@@ -71,36 +79,129 @@ describe('D-003 role-to-permission map', () => {
   });
 });
 
-describe('PermissionGuard (pipeline step 4)', () => {
+describe('D-068 additions', () => {
+  it('only tenant_admin can move a membership to another distributor', () => {
+    const holders = ROLES.filter((role) => hasPermission([role], 'memberships.change_distributor'));
+    expect(holders).toEqual(['tenant_admin']);
+  });
+
+  it('several roles add their permissions together', () => {
+    const combined = permissionsOf(['engineer', 'distributor_admin']);
+    for (const permission of [
+      ...permissionsOf(['engineer']),
+      ...permissionsOf(['distributor_admin']),
+    ]) {
+      expect(combined).toContain(permission);
+    }
+  });
+
+  it('platform permissions come only from being an active TES admin, never from a role', () => {
+    expect(platformPermissionsOf(true)).toEqual([...PLATFORM_PERMISSIONS]);
+    expect(platformPermissionsOf(false)).toEqual([]);
+    // No tenant permission is a platform permission, and no role grants a platform one.
+    const tenant = new Set<string>(PERMISSIONS);
+    expect(PLATFORM_PERMISSIONS.filter((p) => tenant.has(p))).toEqual([]);
+    for (const role of ROLES) {
+      expect(PLATFORM_PERMISSIONS.some((p) => hasPermission([role], p))).toBe(false);
+    }
+  });
+
+  it('starts with the permissions M1-7, M1-10 and M1-12 need', () => {
+    expect([...PLATFORM_PERMISSIONS].sort()).toEqual(
+      [
+        'platform.audit.view',
+        'platform.mfa_reset.approve',
+        'platform.mfa_reset.request',
+        'platform.modules.manage',
+        'platform.settings.edit',
+        'platform.settings.view',
+        'platform.tenant_audit.read',
+        'platform.tenants.create',
+        'platform.tenants.edit',
+        'platform.tenants.suspend',
+        'platform.tenants.view',
+      ].sort(),
+    );
+  });
+});
+
+describe('permission guards (pipeline step 4, D-068)', () => {
   class Probe {
     @RequirePermission('tenant.settings.edit')
     edit(): void {}
+    @RequirePlatformPermission('platform.tenants.create')
+    createTenant(): void {}
     open(): void {}
   }
 
-  const contextFor = (handler: () => void, access?: { roles: string[] }) =>
+  const tenant = (roles: string[]): RequestAccess => ({
+    kind: 'tenant',
+    tenantId: 't-1',
+    membershipId: 'm-1',
+    roles,
+  });
+  const tesAdmin = (activeTesAdmin = true): RequestAccess => ({
+    kind: 'platform',
+    userId: 'u-1',
+    activeTesAdmin,
+  });
+  const contextFor = (handler: () => void, access?: RequestAccess) =>
     ({
       getHandler: () => handler,
       getClass: () => Probe,
       switchToHttp: () => ({ getRequest: () => ({ access }) }),
     }) as unknown as ExecutionContext;
 
-  const guard = new PermissionGuard(new Reflector());
+  const tenantGuard = new PermissionGuard(new Reflector());
+  const platformGuard = new PlatformPermissionGuard(new Reflector());
 
-  it('allows a role that has the declared permission', () => {
-    expect(guard.canActivate(contextFor(Probe.prototype.edit, { roles: ['tenant_admin'] }))).toBe(
-      true,
+  it('a tenant session with the permission passes the tenant guard', () => {
+    expect(
+      tenantGuard.canActivate(contextFor(Probe.prototype.edit, tenant(['tenant_admin']))),
+    ).toBe(true);
+  });
+
+  it('refuses a role without it, and a request with no session', () => {
+    expect(() =>
+      tenantGuard.canActivate(contextFor(Probe.prototype.edit, tenant(['management']))),
+    ).toThrow(ForbiddenException);
+    expect(() => tenantGuard.canActivate(contextFor(Probe.prototype.edit))).toThrow(
+      ForbiddenException,
     );
   });
 
-  it('refuses a role without it, and a request with no access context', () => {
-    expect(() =>
-      guard.canActivate(contextFor(Probe.prototype.edit, { roles: ['management'] })),
-    ).toThrow(ForbiddenException);
-    expect(() => guard.canActivate(contextFor(Probe.prototype.edit))).toThrow(ForbiddenException);
+  it('a TES admin session has no tenant permissions', () => {
+    expect(() => tenantGuard.canActivate(contextFor(Probe.prototype.edit, tesAdmin()))).toThrow(
+      ForbiddenException,
+    );
   });
 
-  it('leaves an endpoint without a declared permission to the other steps', () => {
-    expect(guard.canActivate(contextFor(Probe.prototype.open))).toBe(true);
+  it('a tenant session has no platform permissions, even as tenant admin', () => {
+    expect(() =>
+      platformGuard.canActivate(contextFor(Probe.prototype.createTenant, tenant(['tenant_admin']))),
+    ).toThrow(ForbiddenException);
+  });
+
+  it('an active TES admin passes the platform guard; an inactive one does not', () => {
+    expect(platformGuard.canActivate(contextFor(Probe.prototype.createTenant, tesAdmin()))).toBe(
+      true,
+    );
+    expect(() =>
+      platformGuard.canActivate(contextFor(Probe.prototype.createTenant, tesAdmin(false))),
+    ).toThrow(ForbiddenException);
+    expect(() => platformGuard.canActivate(contextFor(Probe.prototype.createTenant))).toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('each guard leaves endpoints without its own permission to the other steps', () => {
+    expect(tenantGuard.canActivate(contextFor(Probe.prototype.open))).toBe(true);
+    expect(platformGuard.canActivate(contextFor(Probe.prototype.open))).toBe(true);
+    expect(tenantGuard.canActivate(contextFor(Probe.prototype.createTenant, tesAdmin()))).toBe(
+      true,
+    );
+    expect(
+      platformGuard.canActivate(contextFor(Probe.prototype.edit, tenant(['tenant_admin']))),
+    ).toBe(true);
   });
 });
