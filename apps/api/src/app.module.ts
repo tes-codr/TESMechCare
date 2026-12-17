@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from './common/audit/audit.module.js';
 import { HealthController } from './common/health/health.controller.js';
 import { HealthService } from './common/health/health.service.js';
 
 @Module({
+  imports: [AuditModule],
   controllers: [HealthController],
   providers: [HealthService],
 })

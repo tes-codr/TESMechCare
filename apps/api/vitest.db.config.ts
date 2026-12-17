@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
 // Tests against the real PostgreSQL from docker-compose.yml, with the migrations applied.
@@ -19,4 +20,6 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 60_000,
   },
+  // As in vitest.config.ts: SWC emits the decorator metadata Nest's injection needs.
+  plugins: [swc.vite({ module: { type: 'es6' } })],
 });
