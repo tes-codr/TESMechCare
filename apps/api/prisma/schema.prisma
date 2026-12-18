@@ -58,17 +58,22 @@ model auth_email_outbox {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model distributors {
-  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenant_id   String        @db.Uuid
-  name        String
-  status      String        @default("active")
-  contact     Json?
-  created_at  DateTime      @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime      @default(now()) @db.Timestamptz(6)
-  created_by  String?       @db.Uuid
-  version     Int           @default(1)
-  tenants     tenants       @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  memberships memberships[]
+  id                                                                  String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                           String                      @db.Uuid
+  name                                                                String
+  status                                                              String                      @default("active")
+  contact                                                             Json?
+  created_at                                                          DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                                                          DateTime                    @default(now()) @db.Timestamptz(6)
+  created_by                                                          String?                     @db.Uuid
+  version                                                             Int                         @default(1)
+  customer_relationships                                              customer_relationships[]
+  customers                                                           customers[]
+  tenants                                                             tenants                     @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machine_distributor_links                                           machine_distributor_links[]
+  machines_machines_tenant_id_created_by_distributor_idTodistributors machines[]                  @relation("machines_tenant_id_created_by_distributor_idTodistributors")
+  machines_machines_tenant_id_selling_distributor_idTodistributors    machines[]                  @relation("machines_tenant_id_selling_distributor_idTodistributors")
+  memberships                                                         memberships[]
 
   @@unique([tenant_id, id])
   @@schema("app")
@@ -128,16 +133,17 @@ model invitations {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model manufacturers {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenant_id    String   @db.Uuid
-  name         String
-  is_own_brand Boolean  @default(false)
-  active       Boolean  @default(true)
-  created_at   DateTime @default(now()) @db.Timestamptz(6)
-  updated_at   DateTime @default(now()) @db.Timestamptz(6)
-  created_by   String?  @db.Uuid
-  version      Int      @default(1)
-  tenants      tenants  @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String           @db.Uuid
+  name           String
+  is_own_brand   Boolean          @default(false)
+  active         Boolean          @default(true)
+  created_at     DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime         @default(now()) @db.Timestamptz(6)
+  created_by     String?          @db.Uuid
+  version        Int              @default(1)
+  tenants        tenants          @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product_models product_models[]
 
   @@unique([tenant_id, id])
   @@unique([tenant_id, name])
@@ -178,9 +184,12 @@ model memberships {
   created_by                                                                   String?            @db.Uuid
   version                                                                      Int                @default(1)
   contact_phone                                                                String?
+  customer_id                                                                  String?            @db.Uuid
   idempotency_keys                                                             idempotency_keys[]
   invitations                                                                  invitations[]
   membership_roles                                                             membership_roles[]
+  membership_sites                                                             membership_sites[]
+  customers                                                                    customers?         @relation(fields: [tenant_id, customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
   distributors                                                                 distributors?      @relation(fields: [tenant_id, distributor_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
   tenants                                                                      tenants            @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users                                                                        users?             @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -193,7 +202,9 @@ model memberships {
   @@unique([tenant_id, id, kind])
   @@unique([tenant_id, id, user_id])
   @@unique([tenant_id, contact_email], map: "memberships_one_per_email_per_tenant")
+  @@unique([tenant_id, id, customer_id])
   @@index([user_id], map: "memberships_user", where: raw("(user_id IS NOT NULL)"))
+  @@index([tenant_id, customer_id], map: "memberships_customer", where: raw("(customer_id IS NOT NULL)"))
   @@schema("app")
 }
 
@@ -420,35 +431,59 @@ model tenant_settings {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model tenants {
-  id                   String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name                 String
-  legal_name           String?
-  status               String                @default("active")
-  timezone             String                @default("Asia/Kolkata")
-  currency             String                @default("INR") @db.Char(3)
-  locale               String                @default("en-IN")
-  date_format          String                @default("DD-MM-YYYY")
-  address              Json?
-  service_phone        String?
-  created_at           DateTime              @default(now()) @db.Timestamptz(6)
-  updated_at           DateTime              @default(now()) @db.Timestamptz(6)
-  version              Int                   @default(1)
-  audit_log            audit_log[]
-  distributors         distributors[]
-  idempotency_keys     idempotency_keys[]
-  invitations          invitations[]
-  manufacturers        manufacturers[]
-  membership_roles     membership_roles[]
-  memberships          memberships[]
-  numbering_sequences  numbering_sequences[]
-  org_units            org_units[]
-  outbox_events        outbox_events[]
-  sessions             sessions[]
-  team_members         team_members[]
-  teams                teams[]
-  tenant_file_controls tenant_file_controls?
-  tenant_modules       tenant_modules[]
-  tenant_settings      tenant_settings?
+  id                                   String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                                 String
+  legal_name                           String?
+  status                               String                      @default("active")
+  timezone                             String                      @default("Asia/Kolkata")
+  currency                             String                      @default("INR") @db.Char(3)
+  locale                               String                      @default("en-IN")
+  date_format                          String                      @default("DD-MM-YYYY")
+  address                              Json?
+  service_phone                        String?
+  created_at                           DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                           DateTime                    @default(now()) @db.Timestamptz(6)
+  version                              Int                         @default(1)
+  logo_file_id                         String?                     @db.Uuid
+  attachments                          attachments[]
+  audit_log                            audit_log[]
+  components                           components[]
+  contacts                             contacts[]
+  customer_relationships               customer_relationships[]
+  customer_sites                       customer_sites[]
+  customers                            customers[]
+  distributors                         distributors[]
+  external_id_map                      external_id_map[]
+  files_files_tenant_idTotenants       files[]                     @relation("files_tenant_idTotenants")
+  idempotency_keys                     idempotency_keys[]
+  import_batches                       import_batches[]
+  import_row_errors                    import_row_errors[]
+  invitations                          invitations[]
+  machine_activity_events              machine_activity_events[]
+  machine_components                   machine_components[]
+  machine_configuration                machine_configuration[]
+  machine_distributor_links            machine_distributor_links[]
+  machine_ownership_history            machine_ownership_history[]
+  machine_qr_tokens                    machine_qr_tokens[]
+  machine_readings                     machine_readings[]
+  machines                             machines[]
+  manufacturers                        manufacturers[]
+  membership_roles                     membership_roles[]
+  membership_sites                     membership_sites[]
+  memberships                          memberships[]
+  numbering_sequences                  numbering_sequences[]
+  org_units                            org_units[]
+  outbox_events                        outbox_events[]
+  product_models                       product_models[]
+  qr_lookup                            qr_lookup[]
+  reading_parameters                   reading_parameters[]
+  sessions                             sessions[]
+  team_members                         team_members[]
+  teams                                teams[]
+  tenant_file_controls                 tenant_file_controls?
+  tenant_modules                       tenant_modules[]
+  tenant_settings                      tenant_settings?
+  files_tenants_id_logo_file_idTofiles files?                      @relation("tenants_id_logo_file_idTofiles", fields: [id, logo_file_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction, map: "tenants_logo_file_fkey")
 
   @@schema("app")
 }
@@ -497,11 +532,621 @@ model users {
   mfa_reset_requests_mfa_reset_requests_approved_byTousers    mfa_reset_requests[]    @relation("mfa_reset_requests_approved_byTousers")
   mfa_reset_requests_mfa_reset_requests_requested_byTousers   mfa_reset_requests[]    @relation("mfa_reset_requests_requested_byTousers")
   mfa_reset_requests_mfa_reset_requests_target_user_idTousers mfa_reset_requests[]    @relation("mfa_reset_requests_target_user_idTousers")
-  password_resets                                             password_resets[]
+  password_resets                                             password_resets?
   platform_admins                                             platform_admins?
   sessions                                                    sessions[]
   user_devices                                                user_devices[]
   user_identities                                             user_identities[]
 
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model attachments {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id           String          @db.Uuid
+  file_id             String          @db.Uuid
+  category            String
+  title               String
+  visible_to_customer Boolean         @default(false)
+  customer_id         String?         @db.Uuid
+  kept_after_transfer Boolean         @default(false)
+  machine_id          String?         @db.Uuid
+  model_id            String?         @db.Uuid
+  removed_at          DateTime?       @db.Timestamptz(6)
+  created_at          DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime        @default(now()) @db.Timestamptz(6)
+  created_by          String?         @db.Uuid
+  version             Int             @default(1)
+  customers           customers?      @relation(fields: [tenant_id, customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  files               files           @relation(fields: [tenant_id, file_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants             tenants         @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machines            machines?       @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  product_models      product_models? @relation(fields: [tenant_id, model_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, machine_id], map: "attachments_machine", where: raw("(machine_id IS NOT NULL)"))
+  @@index([tenant_id, model_id], map: "attachments_model", where: raw("(model_id IS NOT NULL)"))
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model components {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String               @db.Uuid
+  model_id           String               @db.Uuid
+  name               String
+  parent_id          String?              @db.Uuid
+  active             Boolean              @default(true)
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  created_by         String?              @db.Uuid
+  version            Int                  @default(1)
+  tenants            tenants              @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product_models     product_models       @relation(fields: [tenant_id, model_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  components         components?          @relation("componentsTocomponents", fields: [tenant_id, parent_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  other_components   components[]         @relation("componentsTocomponents")
+  machine_components machine_components[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, model_id, name])
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model contacts {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id           String          @db.Uuid
+  customer_id         String          @db.Uuid
+  site_id             String?         @db.Uuid
+  name                String
+  email               String?         @db.Citext
+  phone               String?
+  role                String?
+  communication_prefs Json            @default("{}")
+  consent_at          DateTime?       @db.Timestamptz(6)
+  status              String          @default("active")
+  created_at          DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime        @default(now()) @db.Timestamptz(6)
+  created_by          String?         @db.Uuid
+  version             Int             @default(1)
+  customers           customers       @relation(fields: [tenant_id, customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants             tenants         @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  customer_sites      customer_sites? @relation(fields: [tenant_id, site_id, customer_id], references: [tenant_id, id, customer_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, customer_id], map: "contacts_customer")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model customer_relationships {
+  id                                                                        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                                 String        @db.Uuid
+  customer_id                                                               String        @db.Uuid
+  kind                                                                      String
+  related_customer_id                                                       String?       @db.Uuid
+  distributor_id                                                            String?       @db.Uuid
+  created_at                                                                DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at                                                                DateTime      @default(now()) @db.Timestamptz(6)
+  created_by                                                                String?       @db.Uuid
+  version                                                                   Int           @default(1)
+  customers_customer_relationships_tenant_id_customer_idTocustomers         customers     @relation("customer_relationships_tenant_id_customer_idTocustomers", fields: [tenant_id, customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  distributors                                                              distributors? @relation(fields: [tenant_id, distributor_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants                                                                   tenants       @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  customers_customer_relationships_tenant_id_related_customer_idTocustomers customers?    @relation("customer_relationships_tenant_id_related_customer_idTocustomers", fields: [tenant_id, related_customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model customer_sites {
+  id                                                                                                          String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                                                                   String                      @db.Uuid
+  customer_id                                                                                                 String                      @db.Uuid
+  name                                                                                                        String
+  address                                                                                                     Json?
+  timezone                                                                                                    String?
+  operating_hours                                                                                             Json?
+  access_instructions                                                                                         String?
+  status                                                                                                      String                      @default("active")
+  created_at                                                                                                  DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                                                                                                  DateTime                    @default(now()) @db.Timestamptz(6)
+  created_by                                                                                                  String?                     @db.Uuid
+  version                                                                                                     Int                         @default(1)
+  contacts                                                                                                    contacts[]
+  customers                                                                                                   customers                   @relation(fields: [tenant_id, customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants                                                                                                     tenants                     @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machine_ownership_history_machine_ownership_history_tenant_id_from_site_id_from_customer_idTocustomer_sites machine_ownership_history[] @relation("machine_ownership_history_tenant_id_from_site_id_from_customer_idTocustomer_sites")
+  machine_ownership_history_machine_ownership_history_tenant_id_to_site_id_to_customer_idTocustomer_sites     machine_ownership_history[] @relation("machine_ownership_history_tenant_id_to_site_id_to_customer_idTocustomer_sites")
+  machines                                                                                                    machines[]
+  membership_sites                                                                                            membership_sites[]
+
+  @@unique([tenant_id, id, customer_id])
+  @@unique([tenant_id, id])
+  @@index([tenant_id, customer_id], map: "customer_sites_customer")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model customers {
+  id                                                                                        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                                                 String                      @db.Uuid
+  legal_name                                                                                String
+  display_name                                                                              String
+  tax_id                                                                                    String?
+  billing_address                                                                           Json?
+  status                                                                                    String                      @default("active")
+  created_by_distributor_id                                                                 String?                     @db.Uuid
+  communication_prefs                                                                       Json                        @default("{}")
+  consent_at                                                                                DateTime?                   @db.Timestamptz(6)
+  created_at                                                                                DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                                                                                DateTime                    @default(now()) @db.Timestamptz(6)
+  created_by                                                                                String?                     @db.Uuid
+  version                                                                                   Int                         @default(1)
+  attachments                                                                               attachments[]
+  contacts                                                                                  contacts[]
+  customer_relationships_customer_relationships_tenant_id_customer_idTocustomers            customer_relationships[]    @relation("customer_relationships_tenant_id_customer_idTocustomers")
+  customer_relationships_customer_relationships_tenant_id_related_customer_idTocustomers    customer_relationships[]    @relation("customer_relationships_tenant_id_related_customer_idTocustomers")
+  customer_sites                                                                            customer_sites[]
+  distributors                                                                              distributors?               @relation(fields: [tenant_id, created_by_distributor_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants                                                                                   tenants                     @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machine_activity_events                                                                   machine_activity_events[]
+  machine_ownership_history_machine_ownership_history_tenant_id_from_customer_idTocustomers machine_ownership_history[] @relation("machine_ownership_history_tenant_id_from_customer_idTocustomers")
+  machine_ownership_history_machine_ownership_history_tenant_id_to_customer_idTocustomers   machine_ownership_history[] @relation("machine_ownership_history_tenant_id_to_customer_idTocustomers")
+  machines_machines_tenant_id_customer_idTocustomers                                        machines[]                  @relation("machines_tenant_id_customer_idTocustomers")
+  machines_machines_tenant_id_operator_customer_idTocustomers                               machines[]                  @relation("machines_tenant_id_operator_customer_idTocustomers")
+  machines_machines_tenant_id_paying_customer_idTocustomers                                 machines[]                  @relation("machines_tenant_id_paying_customer_idTocustomers")
+  memberships                                                                               memberships[]
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, created_by_distributor_id], map: "customers_created_by_distributor", where: raw("(created_by_distributor_id IS NOT NULL)"))
+  @@index([tenant_id, tax_id], map: "customers_tax_id", where: raw("(tax_id IS NOT NULL)"))
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model external_id_map {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String   @db.Uuid
+  entity_type String
+  entity_id   String   @db.Uuid
+  system      String
+  external_id String
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime @default(now()) @db.Timestamptz(6)
+  created_by  String?  @db.Uuid
+  version     Int      @default(1)
+  tenants     tenants  @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, system, entity_type, entity_id])
+  @@unique([tenant_id, system, entity_type, external_id])
+  @@index([tenant_id, entity_type, entity_id], map: "external_id_map_entity")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model files {
+  id                                     String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                              String           @db.Uuid
+  storage_key                            String           @unique
+  original_filename                      String
+  declared_mime                          String
+  detected_mime                          String?
+  size                                   BigInt
+  sha256                                 Bytes?
+  uploaded_by                            String?          @db.Uuid
+  uploader_kind                          String
+  origin                                 String
+  upload_status                          String           @default("pending")
+  scan_status                            String           @default("not_scanned")
+  scanned_at                             DateTime?        @db.Timestamptz(6)
+  quarantined_at                         DateTime?        @db.Timestamptz(6)
+  deleted_at                             DateTime?        @db.Timestamptz(6)
+  converted_from_file_id                 String?          @db.Uuid
+  created_at                             DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at                             DateTime         @default(now()) @db.Timestamptz(6)
+  created_by                             String?          @db.Uuid
+  version                                Int              @default(1)
+  attachments                            attachments[]
+  files                                  files?           @relation("filesTofiles", fields: [tenant_id, converted_from_file_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  other_files                            files[]          @relation("filesTofiles")
+  tenants_files_tenant_idTotenants       tenants          @relation("files_tenant_idTotenants", fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  import_batches                         import_batches[]
+  // One tenant in practice; a list because Prisma reads (id, logo_file_id) as one-to-one otherwise.
+  tenants_tenants_id_logo_file_idTofiles tenants[]        @relation("tenants_id_logo_file_idTofiles")
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, created_at], map: "files_pending", where: raw("(upload_status = 'pending'::text)"))
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model import_batches {
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id         String              @db.Uuid
+  kind              String
+  file_id           String              @db.Uuid
+  status            String              @default("validating")
+  row_count         Int                 @default(0)
+  error_count       Int                 @default(0)
+  summary           Json                @default("{}")
+  committed_at      DateTime?           @db.Timestamptz(6)
+  failed_reason     String?
+  created_at        DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime            @default(now()) @db.Timestamptz(6)
+  created_by        String?             @db.Uuid
+  version           Int                 @default(1)
+  files             files               @relation(fields: [tenant_id, file_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants           tenants             @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  import_row_errors import_row_errors[]
+
+  @@unique([tenant_id, id])
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model import_row_errors {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String         @db.Uuid
+  batch_id       String         @db.Uuid
+  row_number     Int
+  field          String?
+  code           String
+  message        String
+  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  import_batches import_batches @relation(fields: [tenant_id, batch_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants        tenants        @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, batch_id, row_number], map: "import_row_errors_batch")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model machine_activity_events {
+  id                 String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String     @db.Uuid
+  machine_id         String     @db.Uuid
+  customer_id        String?    @db.Uuid
+  kind               String
+  source_type        String
+  observed_at        DateTime   @db.Timestamptz(6)
+  recorded_at        DateTime   @default(now()) @db.Timestamptz(6)
+  actor_user_id      String?    @db.Uuid
+  actor_kind         String
+  ref_type           String?
+  ref_id             String?    @db.Uuid
+  summary            String
+  customer_visible   Boolean    @default(false)
+  in_service_summary Boolean    @default(false)
+  created_at         DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime   @default(now()) @db.Timestamptz(6)
+  created_by         String?    @db.Uuid
+  version            Int        @default(1)
+  customers          customers? @relation(fields: [tenant_id, customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants            tenants    @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machines           machines   @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, machine_id, observed_at(sort: Desc)], map: "machine_activity_events_timeline")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model machine_components {
+  id                       String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                String               @db.Uuid
+  machine_id               String               @db.Uuid
+  component_id             String?              @db.Uuid
+  name                     String
+  serial                   String?
+  installed_at             DateTime?            @db.Date
+  removed_at               DateTime?            @db.Date
+  replaced_by_id           String?              @db.Uuid
+  created_at               DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime             @default(now()) @db.Timestamptz(6)
+  created_by               String?              @db.Uuid
+  version                  Int                  @default(1)
+  components               components?          @relation(fields: [tenant_id, component_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants                  tenants              @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machines                 machines             @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  machine_components       machine_components?  @relation("machine_componentsTomachine_components", fields: [tenant_id, replaced_by_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  other_machine_components machine_components[] @relation("machine_componentsTomachine_components")
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, machine_id], map: "machine_components_machine")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model machine_configuration {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String   @db.Uuid
+  machine_id String   @db.Uuid
+  name       String
+  value      String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  created_by String?  @db.Uuid
+  version    Int      @default(1)
+  tenants    tenants  @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machines   machines @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, machine_id, name])
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model machine_distributor_links {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String       @db.Uuid
+  machine_id     String       @db.Uuid
+  distributor_id String       @db.Uuid
+  valid_from     DateTime     @default(now()) @db.Timestamptz(6)
+  valid_to       DateTime?    @db.Timestamptz(6)
+  reason         String?
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime     @default(now()) @db.Timestamptz(6)
+  created_by     String?      @db.Uuid
+  version        Int          @default(1)
+  distributors   distributors @relation(fields: [tenant_id, distributor_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants        tenants      @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machines       machines     @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, machine_id], map: "machine_distributor_links_one_active", where: raw("(valid_to IS NULL)"))
+  @@unique([tenant_id, id])
+  @@index([tenant_id, distributor_id], map: "machine_distributor_links_distributor", where: raw("(valid_to IS NULL)"))
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model machine_ownership_history {
+  id                                                                                               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                                                        String          @db.Uuid
+  machine_id                                                                                       String          @db.Uuid
+  kind                                                                                             String
+  from_customer_id                                                                                 String?         @db.Uuid
+  to_customer_id                                                                                   String?         @db.Uuid
+  from_site_id                                                                                     String?         @db.Uuid
+  to_site_id                                                                                       String?         @db.Uuid
+  effective_at                                                                                     DateTime        @db.Timestamptz(6)
+  applied_at                                                                                       DateTime?       @db.Timestamptz(6)
+  cancelled_at                                                                                     DateTime?       @db.Timestamptz(6)
+  reason                                                                                           String
+  created_at                                                                                       DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at                                                                                       DateTime        @default(now()) @db.Timestamptz(6)
+  created_by                                                                                       String?         @db.Uuid
+  version                                                                                          Int             @default(1)
+  tenants                                                                                          tenants         @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  customers_machine_ownership_history_tenant_id_from_customer_idTocustomers                        customers?      @relation("machine_ownership_history_tenant_id_from_customer_idTocustomers", fields: [tenant_id, from_customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  customer_sites_machine_ownership_history_tenant_id_from_site_id_from_customer_idTocustomer_sites customer_sites? @relation("machine_ownership_history_tenant_id_from_site_id_from_customer_idTocustomer_sites", fields: [tenant_id, from_site_id, from_customer_id], references: [tenant_id, id, customer_id], onDelete: NoAction, onUpdate: NoAction)
+  machines                                                                                         machines        @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  customers_machine_ownership_history_tenant_id_to_customer_idTocustomers                          customers?      @relation("machine_ownership_history_tenant_id_to_customer_idTocustomers", fields: [tenant_id, to_customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  customer_sites_machine_ownership_history_tenant_id_to_site_id_to_customer_idTocustomer_sites     customer_sites? @relation("machine_ownership_history_tenant_id_to_site_id_to_customer_idTocustomer_sites", fields: [tenant_id, to_site_id, to_customer_id], references: [tenant_id, id, customer_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, machine_id, kind], map: "machine_ownership_history_one_waiting", where: raw("((applied_at IS NULL) AND (cancelled_at IS NULL))"))
+  @@unique([tenant_id, id])
+  @@index([tenant_id, effective_at], map: "machine_ownership_history_due", where: raw("((applied_at IS NULL) AND (cancelled_at IS NULL))"))
+  @@index([tenant_id, machine_id, effective_at], map: "machine_ownership_history_machine")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model machine_qr_tokens {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String    @db.Uuid
+  machine_id     String    @db.Uuid
+  token_hash     Bytes     @unique
+  hint           String
+  revoked_at     DateTime? @db.Timestamptz(6)
+  revoked_reason String?
+  created_at     DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime  @default(now()) @db.Timestamptz(6)
+  created_by     String?   @db.Uuid
+  version        Int       @default(1)
+  tenants        tenants   @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machines       machines  @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, machine_id], map: "machine_qr_tokens_one_active", where: raw("(revoked_at IS NULL)"))
+  @@unique([tenant_id, id])
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model machine_readings {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String             @db.Uuid
+  machine_id         String             @db.Uuid
+  parameter_id       String             @db.Uuid
+  value              Decimal            @db.Decimal(14, 3)
+  unit               String
+  source_type        String
+  observed_at        DateTime           @db.Timestamptz(6)
+  recorded_at        DateTime           @default(now()) @db.Timestamptz(6)
+  recorded_by        String?            @db.Uuid
+  status             String
+  review_note        String?
+  reviewed_by        String?            @db.Uuid
+  reviewed_at        DateTime?          @db.Timestamptz(6)
+  created_at         DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime           @default(now()) @db.Timestamptz(6)
+  created_by         String?            @db.Uuid
+  version            Int                @default(1)
+  tenants            tenants            @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machines           machines           @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  reading_parameters reading_parameters @relation(fields: [tenant_id, parameter_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, machine_id, parameter_id, observed_at(sort: Desc)], map: "machine_readings_latest", where: raw("(status = 'accepted'::text)"))
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model machines {
+  id                                                                      String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                               String                      @db.Uuid
+  manufacturer_id                                                         String                      @db.Uuid
+  model_id                                                                String                      @db.Uuid
+  serial_raw                                                              String?
+  serial_norm                                                             String?
+  serial_missing_reason                                                   String?
+  customer_id                                                             String                      @db.Uuid
+  operator_customer_id                                                    String?                     @db.Uuid
+  paying_customer_id                                                      String                      @db.Uuid
+  site_id                                                                 String                      @db.Uuid
+  site_customer_id                                                        String                      @db.Uuid
+  manufacture_date                                                        DateTime?                   @db.Date
+  delivery_date                                                           DateTime?                   @db.Date
+  installation_date                                                       DateTime?                   @db.Date
+  activation_date                                                         DateTime?                   @db.Date
+  retirement_date                                                         DateTime?                   @db.Date
+  lifecycle_status                                                        String                      @default("registered")
+  approval_status                                                         String
+  rejection_reason                                                        String?
+  connectivity_mode                                                       String                      @default("not_configured")
+  operating_status                                                        String                      @default("unknown")
+  operating_status_observed_at                                            DateTime?                   @db.Timestamptz(6)
+  operating_status_source                                                 String?
+  commercial_refs                                                         String?
+  selling_distributor_id                                                  String?                     @db.Uuid
+  created_by_distributor_id                                               String?                     @db.Uuid
+  replaced_by_machine_id                                                  String?                     @db.Uuid
+  created_at                                                              DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                                                              DateTime                    @default(now()) @db.Timestamptz(6)
+  created_by                                                              String?                     @db.Uuid
+  version                                                                 Int                         @default(1)
+  attachments                                                             attachments[]
+  machine_activity_events                                                 machine_activity_events[]
+  machine_components                                                      machine_components[]
+  machine_configuration                                                   machine_configuration[]
+  machine_distributor_links                                               machine_distributor_links?
+  machine_ownership_history                                               machine_ownership_history[]
+  machine_qr_tokens                                                       machine_qr_tokens?
+  machine_readings                                                        machine_readings[]
+  distributors_machines_tenant_id_created_by_distributor_idTodistributors distributors?               @relation("machines_tenant_id_created_by_distributor_idTodistributors", fields: [tenant_id, created_by_distributor_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  customers_machines_tenant_id_customer_idTocustomers                     customers                   @relation("machines_tenant_id_customer_idTocustomers", fields: [tenant_id, customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tenants                                                                 tenants                     @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product_models                                                          product_models              @relation(fields: [tenant_id, model_id, manufacturer_id], references: [tenant_id, id, manufacturer_id], onDelete: NoAction, onUpdate: NoAction)
+  customers_machines_tenant_id_operator_customer_idTocustomers            customers?                  @relation("machines_tenant_id_operator_customer_idTocustomers", fields: [tenant_id, operator_customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  customers_machines_tenant_id_paying_customer_idTocustomers              customers                   @relation("machines_tenant_id_paying_customer_idTocustomers", fields: [tenant_id, paying_customer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  machines                                                                machines?                   @relation("machinesTomachines", fields: [tenant_id, replaced_by_machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  other_machines                                                          machines[]                  @relation("machinesTomachines")
+  distributors_machines_tenant_id_selling_distributor_idTodistributors    distributors?               @relation("machines_tenant_id_selling_distributor_idTodistributors", fields: [tenant_id, selling_distributor_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  customer_sites                                                          customer_sites              @relation(fields: [tenant_id, site_id, site_customer_id], references: [tenant_id, id, customer_id], onDelete: NoAction, onUpdate: NoAction)
+  qr_lookup                                                               qr_lookup?
+
+  @@unique([tenant_id, manufacturer_id, serial_norm], map: "machines_serial", where: raw("(serial_norm IS NOT NULL)"))
+  @@unique([tenant_id, id])
+  @@index([tenant_id, operator_customer_id], map: "machines_operator", where: raw("(operator_customer_id IS NOT NULL)"))
+  @@index([tenant_id, customer_id], map: "machines_owner")
+  @@index([tenant_id, created_at], map: "machines_pending", where: raw("(approval_status = 'pending'::text)"))
+  @@index([tenant_id, serial_norm], map: "machines_serial_search")
+  @@index([tenant_id, site_id], map: "machines_site")
+  @@schema("app")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model membership_sites {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String         @db.Uuid
+  membership_id  String         @db.Uuid
+  customer_id    String         @db.Uuid
+  site_id        String         @db.Uuid
+  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  created_by     String?        @db.Uuid
+  tenants        tenants        @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  memberships    memberships    @relation(fields: [tenant_id, membership_id, customer_id], references: [tenant_id, id, customer_id], onDelete: NoAction, onUpdate: NoAction)
+  customer_sites customer_sites @relation(fields: [tenant_id, site_id, customer_id], references: [tenant_id, id, customer_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, membership_id, site_id])
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model product_models {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String               @db.Uuid
+  manufacturer_id    String               @db.Uuid
+  family             String?
+  model              String
+  variant            String?
+  active             Boolean              @default(true)
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  created_by         String?              @db.Uuid
+  version            Int                  @default(1)
+  attachments        attachments[]
+  components         components[]
+  machines           machines[]
+  tenants            tenants              @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  manufacturers      manufacturers        @relation(fields: [tenant_id, manufacturer_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  reading_parameters reading_parameters[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, id, manufacturer_id])
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model qr_lookup {
+  token_hash Bytes    @id
+  tenant_id  String   @db.Uuid
+  machine_id String   @db.Uuid
+  tenants    tenants  @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  machines   machines @relation(fields: [tenant_id, machine_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, machine_id], map: "qr_lookup_one_per_machine")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model reading_parameters {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String             @db.Uuid
+  code             String
+  name             String
+  unit             String
+  model_id         String?            @db.Uuid
+  increasing       Boolean            @default(false)
+  active           Boolean            @default(true)
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime           @default(now()) @db.Timestamptz(6)
+  created_by       String?            @db.Uuid
+  version          Int                @default(1)
+  machine_readings machine_readings[]
+  tenants          tenants            @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product_models   product_models?    @relation(fields: [tenant_id, model_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, code, model_id], map: "reading_parameters_code")
+  @@unique([tenant_id, id])
   @@schema("app")
 }

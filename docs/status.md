@@ -2,7 +2,7 @@
 
 ## In progress
 M1-1 to M1-4 done. The M1 migration `20261216120000_m1_platform` is frozen (D-062): every schema change is a new migration. CI runs on every push (https://github.com/tes-codr/TESMechCare, D-067). Inserts into `memberships` and `audit_log` go only through the db layer's insert functions (D-066).
-M0 done. **M1 done 18-Dec-2026** (all tasks M1-1 to M1-12 except M1-7 and M1-9, which moved to M6 by D-071; CI passed; done-when checked). M2 started (plan approved, D-077): M2-1 built 18-Dec-2026 (shared schemas in `packages/shared`, built to `dist`; API and web import `@machinecare/shared`; web forms check with the same schemas; lint refuses a second copy). Next: M2-2.
+M0 done. **M1 done 18-Dec-2026** (all tasks M1-1 to M1-12 except M1-7 and M1-9, which moved to M6 by D-071; CI passed; done-when checked). M2 started (plan approved, D-077): M2-1 built 18-Dec-2026 (shared schemas in `packages/shared`, built to `dist`; API and web import `@machinecare/shared`; web forms check with the same schemas; lint refuses a second copy). M2-2 built 18-Dec-2026: migration `20261218100000_m2_machine_passport`, byte-identical to the reviewed `docs/design/m2-machine-passport.sql`, applied unchanged to both local databases (PostgreSQL 18); database tests for the four corrections (D-077). Next: M2-3.
 
 ## Milestones
 | Milestone | Scope | Done when |

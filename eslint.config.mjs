@@ -8,9 +8,9 @@ import tseslint from 'typescript-eslint';
 // from src/common/auth-email. .name matches tx.memberships.create, .value tx['memberships'].
 const prismaInsertBan = ['name', 'value'].flatMap((method) =>
   ['name', 'value'].map((model) => ({
-    selector: `MemberExpression[property.${method}=/^(create|createMany|createManyAndReturn|upsert)$/][object.property.${model}=/^(memberships|audit_log|auth_email_outbox)$/]`,
+    selector: `MemberExpression[property.${method}=/^(create|createMany|createManyAndReturn|upsert)$/][object.property.${model}=/^(memberships|audit_log|auth_email_outbox|reading_parameters)$/]`,
     message:
-      'Insert memberships, audit_log and auth_email_outbox rows with insertMembership(), insertAuditEntry() or queueAuthEmail() (D-066, D-069).',
+      'Insert memberships, audit_log, auth_email_outbox and reading_parameters rows with insertMembership(), insertAuditEntry(), queueAuthEmail() or raw SQL such as insertOperatingHoursParameter() (D-066, D-069, D-077).',
   })),
 );
 
