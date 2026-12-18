@@ -1,7 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
-import { SEED_TENANTS } from './seed/local-seed.js';
 import { testDatabaseUrl, testPools } from './testing/test-databases.js';
 
 // M2-2 (D-077, architecture 3.4 to 3.6, 3.11, 3.12): the M2 migration against real PostgreSQL.
@@ -211,9 +210,18 @@ describe('M2-2: row-level security and grants on every new table (architecture 3
 
 describe('M2-2: data for existing tenants (D-045, D-057)', () => {
   it('each tenant that existed before the migration has its own-brand manufacturer and operating hours', async () => {
-    for (const seed of SEED_TENANTS) {
+    // Tenants created before 20261218100000_m2_machine_passport finished (none on a fresh CI
+    // database, where the check is then empty; many locally). Later tenants get both from the
+    // create-tenant transaction (M2-3).
+    const { rows: before } = await db.owner.query<{ id: string }>(
+      `SELECT t.id::text AS id FROM app.tenants t
+       WHERE t.created_at < (SELECT finished_at FROM public._prisma_migrations
+                             WHERE migration_name = '20261218100000_m2_machine_passport')
+       ORDER BY t.created_at DESC LIMIT 50`,
+    );
+    for (const { id } of before) {
       const rows = await inTenant(
-        seed.id,
+        id,
         (c) =>
           c.query<{ brands: number; hours: number }>(
             `SELECT (SELECT count(*)::int FROM app.manufacturers WHERE is_own_brand) AS brands,
@@ -222,7 +230,7 @@ describe('M2-2: data for existing tenants (D-045, D-057)', () => {
           ),
         db.owner,
       );
-      expect(rows.rows[0], seed.key).toEqual({ brands: 1, hours: 1 });
+      expect(rows.rows[0], id).toEqual({ brands: 1, hours: 1 });
     }
   });
 
