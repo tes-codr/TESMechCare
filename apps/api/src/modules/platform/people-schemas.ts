@@ -40,6 +40,7 @@ export const rolesSchema = z
   .strict();
 
 export const PERSON_STATES = [
+  'not_invited',
   'invitation_sent',
   'invitation_expired',
   'invitation_cancelled',

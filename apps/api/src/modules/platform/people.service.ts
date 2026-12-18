@@ -28,7 +28,8 @@ import type { NewPerson, PeopleQuery, PersonPatch } from './people-schemas.js';
 // memberships, their roles and status. Rules, numbered as in the M1-11 instructions:
 //  1 adding a person is one transaction (membership, roles, invitation, email, audit); the
 //    browser sends the new membership's ID, so a double click creates one person;
-//  2 the list shows one state per person, with search, filters and paging;
+//  2 the list shows one state per person, with search, filters and paging ("not invited" when
+//    a membership has no invitation at all);
 //  3 an invited person cannot be suspended (no account yet): cancel, correct or re-send;
 //  4 the last active tenant admin cannot be suspended or lose the role; a per-tenant lock
 //    makes two admins suspending each other at once leave one active;
@@ -40,7 +41,12 @@ import type { NewPerson, PeopleQuery, PersonPatch } from './people-schemas.js';
 // Permissions are checked by the endpoints; scope and the rules above here.
 
 export type PersonState =
-  'invitation_sent' | 'invitation_expired' | 'invitation_cancelled' | 'active' | 'suspended';
+  | 'not_invited'
+  | 'invitation_sent'
+  | 'invitation_expired'
+  | 'invitation_cancelled'
+  | 'active'
+  | 'suspended';
 
 interface PersonRow {
   id: string;
@@ -95,6 +101,7 @@ async function selectPeople(
              CASE
                WHEN m.status = 'active' THEN 'active'
                WHEN m.status = 'suspended' THEN 'suspended'
+               WHEN inv.expires_at IS NULL THEN 'not_invited'
                WHEN inv.accepted_at IS NULL AND inv.cancelled_at IS NULL AND inv.expires_at > now()
                  THEN 'invitation_sent'
                WHEN inv.accepted_at IS NULL AND inv.cancelled_at IS NULL AND inv.expires_at <= now()

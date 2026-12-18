@@ -5,6 +5,8 @@ import { Button, Notice, PageHeader, Panel, SelectField, TextAreaField } from '.
 import type { TenantSummary } from '../platform/tenants';
 import { AuditList, type AuditPage, NO_FILTERS, filterQuery } from './AuditList';
 
+type TenantAudit = AuditPage & { tenant: { name: string }; truncated: boolean };
+
 // Platform audit (TES admin, M1-12 rule 15): TES admin work and sign-in events. Reading one
 // organisation's own audit log needs a reason; the read is recorded in that organisation's
 // log, where its administrator sees it, also when nothing is found.
@@ -16,7 +18,7 @@ function TenantRead() {
   const [errors, setErrors] = useState<{ tenant?: string; reason?: string }>({});
   const [reading, setReading] = useState<{ tenantId: string; reason: string } | undefined>();
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [page, setPage] = useState<(AuditPage & { tenant: { name: string } }) | undefined>();
+  const [page, setPage] = useState<TenantAudit | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
@@ -29,14 +31,10 @@ function TenantRead() {
   useEffect(() => {
     if (!reading) return;
     setBusy(true);
-    api<AuditPage & { tenant: { name: string } }>(
-      'POST',
-      `/platform/tenants/${reading.tenantId}/audit`,
-      {
-        reason: reading.reason,
-        ...filterQuery(filters),
-      },
-    )
+    api<TenantAudit>('POST', `/platform/tenants/${reading.tenantId}/audit`, {
+      reason: reading.reason,
+      ...filterQuery(filters),
+    })
       .then((p) => {
         setPage(p);
         setError(undefined);
@@ -97,6 +95,11 @@ function TenantRead() {
       {reading !== undefined && page !== undefined && (
         <Stack gap="sm">
           <Notice tone="info">{`${page.tenant.name}: this read was recorded in its audit log with your reason.`}</Notice>
+          {page.truncated && (
+            <Notice tone="warning">
+              Showing the latest 1000 entries. Older entries are not included in this read.
+            </Notice>
+          )}
           <AuditList page={page} filters={filters} onFilters={setFilters} />
         </Stack>
       )}

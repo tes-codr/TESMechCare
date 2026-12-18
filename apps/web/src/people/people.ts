@@ -4,7 +4,12 @@ import type { Me } from '../access/api';
 // value and every permission again.
 
 export type PersonState =
-  'invitation_sent' | 'invitation_expired' | 'invitation_cancelled' | 'active' | 'suspended';
+  | 'not_invited'
+  | 'invitation_sent'
+  | 'invitation_expired'
+  | 'invitation_cancelled'
+  | 'active'
+  | 'suspended';
 
 export interface Person {
   id: string;
@@ -38,6 +43,7 @@ export interface Distributor {
 
 export const STATE_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: 'Any state' },
+  { value: 'not_invited', label: 'Not invited' },
   { value: 'invitation_sent', label: 'Invitation sent' },
   { value: 'invitation_expired', label: 'Invitation expired' },
   { value: 'invitation_cancelled', label: 'Invitation cancelled' },
@@ -50,7 +56,9 @@ export function myKind(me: Me): 'staff' | 'distributor' | undefined {
   return me.memberships.find((m) => m.membershipId === me.session.membershipId)?.kind;
 }
 
-export const isInvited = (p: Person) => p.state.startsWith('invitation_');
+/** Not joined yet: no account, so no suspending; the invitation can be (re)sent. */
+export const isInvited = (p: Person) =>
+  p.state === 'not_invited' || p.state.startsWith('invitation_');
 
 /** A phone typed with spaces is fine; the API stores it as +91… (E.164). */
 export const DEFAULT_PHONE = '+91 ';

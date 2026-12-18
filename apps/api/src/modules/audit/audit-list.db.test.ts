@@ -202,6 +202,61 @@ describe('rule 14: record IDs inside changes are shown as names', () => {
   });
 });
 
+/** Writes an entry at a fixed time, as the table owner (no application role may set "at"). */
+async function entryAt(tenant: string, at: string, action: string, count = 1): Promise<void> {
+  const owner = await pools.owner.connect();
+  try {
+    await owner.query('BEGIN');
+    await owner.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenant]);
+    await owner.query(
+      `INSERT INTO app.audit_log (tenant_id, at, actor_kind, action)
+       SELECT $1, $2::timestamptz - make_interval(secs => g), 'system', $3 FROM generate_series(0, $4 - 1) g`,
+      [tenant, at, action, count],
+    );
+    await owner.query('COMMIT');
+  } finally {
+    owner.release();
+  }
+}
+
+describe('Part A 1: date filters use the list’s time zone, not UTC', () => {
+  it('an entry at 00:30 India time belongs to that India day, in the tenant list and a TES read', async () => {
+    // 10 Dec 2026 00:30 in India is 9 Dec 2026 19:00 UTC.
+    await entryAt(b.tenant, '2026-12-09T19:00:00Z', 'test.half_past_midnight');
+    const on = (day: string) => `from=${day}&to=${day}&action=test.half_past_midnight`;
+    expect(page((await b.adminBrowser.call('GET', `/audit?${on('2026-12-10')}`)).body).total).toBe(
+      1,
+    );
+    expect(page((await b.adminBrowser.call('GET', `/audit?${on('2026-12-09')}`)).body).total).toBe(
+      0,
+    );
+    const read = (day: string) =>
+      tesBrowser.call('POST', `/platform/tenants/${b.tenant}/audit`, {
+        reason: 'Date filter check',
+        from: day,
+        to: day,
+        action: 'test.half_past_midnight',
+      });
+    expect(page((await read('2026-12-10')).body).total).toBe(1);
+    expect(page((await read('2026-12-09')).body).total).toBe(0);
+  });
+});
+
+describe('Part A 2: a TES read that reaches 1000 entries says so', () => {
+  it('truncated only when the read returns its maximum', async () => {
+    const big = await org(`Audit Big ${randomUUID().slice(0, 6)}`);
+    await entryAt(big.tenant, '2026-12-01T10:00:00Z', 'test.bulk', 1000);
+    const full = await tesBrowser.call('POST', `/platform/tenants/${big.tenant}/audit`, {
+      reason: 'Volume check',
+    });
+    expect(full.body['truncated']).toBe(true);
+    const small = await tesBrowser.call('POST', `/platform/tenants/${b.tenant}/audit`, {
+      reason: 'Volume check',
+    });
+    expect(small.body['truncated']).toBe(false);
+  });
+});
+
 describe('rule 15: TES admin platform audit, and a tenant read with a reason that is itself audited', () => {
   it('the platform list shows platform entries with names, not tenant users’ work', async () => {
     const list = page((await tesBrowser.call('GET', '/platform/audit?pageSize=100')).body);

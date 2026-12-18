@@ -236,9 +236,11 @@ function InvitationPanel({
   const description =
     person.state === 'invitation_sent'
       ? `Sent to ${person.contactEmail}${person.invitationExpiresAt ? `; the link works until ${when(person.invitationExpiresAt)}` : ''}.`
-      : person.state === 'invitation_expired'
-        ? 'The link has expired. Send the invitation again.'
-        : 'The invitation was cancelled. Correct the details if needed, then send it again.';
+      : person.state === 'not_invited'
+        ? 'No invitation has been sent yet. Check the details, then send it.'
+        : person.state === 'invitation_expired'
+          ? 'The link has expired. Send the invitation again.'
+          : 'The invitation was cancelled. Correct the details if needed, then send it again.';
   return (
     <Panel
       title="Invitation"
@@ -256,7 +258,7 @@ function InvitationPanel({
           </Button>
         )}
         <Button loading={busy === 'send'} onClick={() => void act('send')}>
-          Send invitation again
+          {person.state === 'not_invited' ? 'Send invitation' : 'Send invitation again'}
         </Button>
       </Group>
     </Panel>

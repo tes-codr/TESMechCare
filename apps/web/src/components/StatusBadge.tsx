@@ -17,6 +17,7 @@ const TONE_COLOUR: Record<StatusTone, string> = {
 /** Statuses used so far (people, tenants, modules, distributors). Later tasks add theirs. */
 export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
   invited: { label: 'Invited', tone: 'info' },
+  not_invited: { label: 'Not invited', tone: 'neutral' },
   invitation_sent: { label: 'Invitation sent', tone: 'info' },
   invitation_expired: { label: 'Invitation expired', tone: 'warning' },
   invitation_cancelled: { label: 'Invitation cancelled', tone: 'neutral' },

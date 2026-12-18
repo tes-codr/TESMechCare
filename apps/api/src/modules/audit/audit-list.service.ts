@@ -80,6 +80,8 @@ export interface AuditPage {
 }
 
 const PLATFORM_TIME_ZONE = 'Asia/Kolkata';
+/** The most entries platform_read_tenant_audit returns; date parameters come in M3. */
+const READ_LIMIT = 1000;
 
 /** Who did it, in words, when the person's name is not known to this list. */
 function actorWord(kind: string): string {
@@ -90,12 +92,21 @@ function actorWord(kind: string): string {
       : 'Former member';
 }
 
-function dateRange(query: AuditQuery): { from: Date | null; to: Date | null } {
-  // Whole days, in UTC; the screen sends the days the person picked.
-  return {
-    from: query.from ? new Date(`${query.from}T00:00:00Z`) : null,
-    to: query.to ? new Date(new Date(`${query.to}T00:00:00Z`).getTime() + 86_400_000) : null,
-  };
+/**
+ * The days the person picked, as whole days in the list's time zone (the tenant's, or the
+ * platform's): from the start of `from` to the end of `to`. PostgreSQL does the time-zone
+ * arithmetic, so summer-time changes are right too.
+ */
+async function dayBounds(
+  tx: Tx,
+  query: AuditQuery,
+  timeZone: string,
+): Promise<{ from: Date | null; to: Date | null }> {
+  if (!query.from && !query.to) return { from: null, to: null };
+  const rows = await tx.$queryRaw<{ from: Date | null; to: Date | null }[]>`
+    SELECT (${query.from ?? null}::date::timestamp AT TIME ZONE ${timeZone}) AS "from",
+           ((${query.to ?? null}::date + 1)::timestamp AT TIME ZONE ${timeZone}) AS "to"`;
+  return { from: rows[0]?.from ?? null, to: rows[0]?.to ?? null };
 }
 
 /** A distributor ID in before/after becomes the distributor's name (rule 14: names, not IDs). */
@@ -139,8 +150,11 @@ export class AuditListService {
       throw new AppError('TENANT_NOT_CHOSEN', 'Choose an organisation first');
     }
     const tenantId = request.access.tenantId;
-    const { from, to } = dateRange(query);
     return withTenant(this.options.app, tenantId, async (tx) => {
+      const zone = await tx.$queryRaw<{ timezone: string }[]>`
+        SELECT timezone FROM app.tenants WHERE id = ${tenantId}::uuid`;
+      const timeZone = zone[0]?.timezone ?? PLATFORM_TIME_ZONE;
+      const { from, to } = await dayBounds(tx, query, timeZone);
       const rows = await tx.$queryRaw<(AuditRow & { actor_name: string | null; total: number })[]>`
         SELECT a.id::text AS id, a.at, a.tenant_id::text AS tenant_id,
                a.actor_user_id::text AS actor_user_id, a.actor_kind, a.action, a.entity_type,
@@ -156,8 +170,6 @@ export class AuditListService {
         ORDER BY a.at DESC, a.id
         LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`;
       const names = await entityNames(tx, rows);
-      const zone = await tx.$queryRaw<{ timezone: string }[]>`
-        SELECT timezone FROM app.tenants WHERE id = ${tenantId}::uuid`;
       const actors = await tx.$queryRaw<{ id: string; name: string }[]>`
         SELECT DISTINCT a.actor_user_id::text AS id, m.display_name AS name
         FROM app.audit_log a JOIN app.memberships m ON m.user_id = a.actor_user_id
@@ -171,7 +183,7 @@ export class AuditListService {
         total: rows[0]?.total ?? 0,
         page: query.page,
         pageSize: query.pageSize,
-        timeZone: zone[0]?.timezone ?? PLATFORM_TIME_ZONE,
+        timeZone,
         actors,
         actions: actions.map((a) => a.action),
       };
@@ -180,8 +192,8 @@ export class AuditListService {
 
   /** Rule 15: the platform audit: entries with no tenant, or written by a TES admin. */
   async platformList(adminId: string, query: AuditQuery): Promise<AuditPage> {
-    const { from, to } = dateRange(query);
     const result = await withPlatformAdmin(this.options.platform, adminId, async (tx) => {
+      const { from, to } = await dayBounds(tx, query, PLATFORM_TIME_ZONE);
       const rows = await tx.$queryRaw<(AuditRow & { tenant_name: string | null; total: number })[]>`
         SELECT a.id::text AS id, a.at, a.tenant_id::text AS tenant_id,
                a.actor_user_id::text AS actor_user_id, a.actor_kind, a.action, a.entity_type,
@@ -223,15 +235,14 @@ export class AuditListService {
   /**
    * Rule 15: one tenant's audit for a TES admin, with a reason. The function records the read
    * in that tenant's audit before returning anything; it returns at most the latest 1000
-   * entries, which are then filtered and paged here.
+   * entries (READ_LIMIT; `truncated` then says so), which are then filtered and paged here.
    */
   async tenantListForPlatform(
     adminId: string,
     tenantId: string,
     reason: string,
     query: AuditQuery,
-  ): Promise<AuditPage & { tenant: { id: string; name: string } }> {
-    const { from, to } = dateRange(query);
+  ): Promise<AuditPage & { tenant: { id: string; name: string }; truncated: boolean }> {
     const result = await withPlatformAdmin(this.options.platform, adminId, async (tx) => {
       const tenants = await tx.$queryRaw<{ name: string; timezone: string }[]>`
         SELECT name, timezone FROM app.tenants WHERE id = ${tenantId}::uuid`;
@@ -239,9 +250,10 @@ export class AuditListService {
       const rows = await tx.$queryRaw<AuditRow[]>`
         SELECT id::text AS id, at, tenant_id::text AS tenant_id, actor_user_id::text AS actor_user_id,
                actor_kind, action, entity_type, entity_id::text AS entity_id, reason, before, after
-        FROM app.platform_read_tenant_audit(${tenantId}::uuid, ${reason}, 1000)`;
-      return { tenant: tenants[0], rows };
+        FROM app.platform_read_tenant_audit(${tenantId}::uuid, ${reason}, ${READ_LIMIT})`;
+      return { tenant: tenants[0], rows, ...(await dayBounds(tx, query, tenants[0].timezone)) };
     });
+    const { from, to } = result;
     const matching = result.rows.filter(
       (r) =>
         (from === null || r.at >= from) &&
@@ -255,6 +267,8 @@ export class AuditListService {
     );
     return {
       tenant: { id: tenantId, name: result.tenant.name },
+      // The function returned its maximum, so older entries may exist (the screen says so).
+      truncated: result.rows.length >= READ_LIMIT,
       items: pageRows.map((r) => entry(r, names.get(r.actor_user_id ?? ''), null)),
       total: matching.length,
       page: query.page,

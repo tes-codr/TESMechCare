@@ -242,6 +242,23 @@ describe('rule 2: the list shows a clear state, with search, filters and paging'
   });
 });
 
+describe('Part A 3: a membership with no invitation at all is "Not invited"', () => {
+  it('shows not_invited, can be filtered, and cannot be suspended', async () => {
+    const o = await org();
+    const id = randomUUID();
+    await inTenant(
+      pools,
+      o.tenant,
+      `INSERT INTO app.memberships (id, tenant_id, display_name, contact_email, kind)
+       VALUES ($1, $2, 'Never Invited', $3, 'staff')`,
+      [id, o.tenant, email()],
+    );
+    expect((await get(o.adminBrowser, id)).body['state']).toBe('not_invited');
+    expect(items(await list(o.adminBrowser, '?state=not_invited')).map((p) => p.id)).toEqual([id]);
+    expect((await suspend(o.adminBrowser, id)).status).toBe(409);
+  });
+});
+
 describe('rule 3: an invited person cannot be suspended; cancel, correct or re-send instead', () => {
   it('suspend is refused; the admin cancels, corrects the email and sends again', async () => {
     const o = await org();
