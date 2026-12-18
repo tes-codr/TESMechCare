@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type {
   AuthService,
   AuthServiceOptions,
@@ -8,6 +7,7 @@ import type { Tx } from '../../common/db/prisma.js';
 import { withPlatformAdmin, withTenant } from '../../common/db/transactions.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { redact } from '../../common/redact.js';
+import type { AuditQuery } from '@machinecare/shared';
 
 // Audit lists (M1-12, FR-PLT-005, BRD 15, D-040). Rules, numbered as in the M1-12 instructions:
 // 13 a tenant admin sees only their own tenant's entries (mc_app under row-level security),
@@ -18,28 +18,6 @@ import { redact } from '../../common/redact.js';
 //    function records the read in the tenant's own audit first, also when nothing is found;
 // 16 no list shows a password, token, hash or encrypted value: before and after are redacted
 //    when written, and again here; the request ID and other internals are not returned.
-
-const day = z.iso.date();
-export const auditQuerySchema = z
-  .object({
-    from: day.optional(),
-    to: day.optional(),
-    actor: z.uuid().optional(),
-    action: z
-      .string()
-      .regex(/^[a-z][a-z0-9_.]*$/)
-      .max(100)
-      .optional(),
-    page: z.coerce.number().int().min(1).max(10_000).default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(50),
-  })
-  .strict();
-export type AuditQuery = z.infer<typeof auditQuerySchema>;
-
-export const tenantAuditReadSchema = z
-  .object({ reason: z.string().trim().min(3, 'Give a reason').max(500) })
-  .extend(auditQuerySchema.shape)
-  .strict();
 
 interface AuditRow {
   id: string;

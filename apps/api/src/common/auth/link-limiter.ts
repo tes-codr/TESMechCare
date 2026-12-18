@@ -5,7 +5,7 @@ import {
   type RateLimiterAbstract,
   RateLimiterRes,
 } from 'rate-limiter-flexible';
-import type { PlatformSettings } from '../settings/schemas.js';
+import type { PlatformSettings } from '@machinecare/shared';
 import { ipBucket } from './sign-in-limiter.js';
 
 // Limits for links (D-072): password-reset requests per account and per IP address per hour,

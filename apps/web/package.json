@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
-    "test": "vitest run",
+    "build": "pnpm --filter @machinecare/shared build && tsc --noEmit && vite build",
+    "typecheck": "pnpm --filter @machinecare/shared build && tsc --noEmit && tsc --noEmit -p e2e",
+    "test": "pnpm --filter @machinecare/shared build && vitest run",
     "preview": "vite preview",
     "e2e": "playwright test",
     "e2e:check": "node e2e/check-no-secrets.mjs"
   },
   "dependencies": {
+    "@machinecare/shared": "workspace:*",
     "@mantine/core": "9.9.1",
     "@mantine/hooks": "9.9.1",
     "react": "19.3.1",

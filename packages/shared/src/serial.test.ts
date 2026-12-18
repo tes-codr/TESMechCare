@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normaliseSerial } from './serial';
+import { normaliseSerial } from './serial.js';
 
 describe('normaliseSerial (OD-15)', () => {
   it('trims, upper-cases and removes spaces', () => {

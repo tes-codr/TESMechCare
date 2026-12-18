@@ -8,7 +8,7 @@ import type { DbClient } from '../db/prisma.js';
 import { withTenant } from '../db/transactions.js';
 import { normaliseEmail } from '../email.js';
 import { AppError } from '../errors/app-error.js';
-import { platformSettingsSchema } from '../settings/schemas.js';
+import { platformSettingsSchema } from '@machinecare/shared';
 import type { AuthEmailKeyring } from '../auth-email/keyring.js';
 import { checkBreachedPassword } from './breach-check.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './passwords.js';

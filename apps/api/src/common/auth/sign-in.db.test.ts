@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PLATFORM_PERMISSIONS } from '../access/permissions.js';
 import { testPools } from '../db/testing/test-databases.js';
-import { platformSettingsSchema } from '../settings/schemas.js';
+import { platformSettingsSchema } from '@machinecare/shared';
 import {
   type AuthApp,
   Browser,

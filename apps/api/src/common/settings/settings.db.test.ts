@@ -214,7 +214,8 @@ describe('platform settings (M1-5 c)', () => {
 
 describe('D-072: new settings keep to their allowed ranges', () => {
   it('invitation link 1 to 14 days; reset requests 1 to 10 per account and 10 to 100 per IP; email-change link 1 to 48 hours', async () => {
-    const { tenantSettingsPatchSchema, platformSettingsPatchSchema } = await import('./schemas.js');
+    const { tenantSettingsPatchSchema, platformSettingsPatchSchema } =
+      await import('@machinecare/shared');
     for (const days of [1, 7, 14])
       expect(tenantSettingsPatchSchema.safeParse({ invitationLinkDays: days }).success).toBe(true);
     for (const days of [0, 15, 7.5])
@@ -238,7 +239,8 @@ describe('D-072: new settings keep to their allowed ranges', () => {
 
 describe('updates store only what was changed', () => {
   it('a patch carries no defaults, for tenant and platform settings', async () => {
-    const { tenantSettingsPatchSchema, platformSettingsPatchSchema } = await import('./schemas.js');
+    const { tenantSettingsPatchSchema, platformSettingsPatchSchema } =
+      await import('@machinecare/shared');
     expect(tenantSettingsPatchSchema.parse({ engineerHistoryDays: 120 })).toEqual({
       engineerHistoryDays: 120,
     });

@@ -15,9 +15,9 @@ import type { Tx } from '../../common/db/prisma.js';
 import { withPlatformAdmin } from '../../common/db/transactions.js';
 import { normaliseEmail } from '../../common/email.js';
 import { AppError } from '../../common/errors/app-error.js';
-import type { PlatformSettings } from '../../common/settings/schemas.js';
+import type { PlatformSettings } from '@machinecare/shared';
 import type { SettingsService, Versioned } from '../../common/settings/settings.service.js';
-import type { CreateTenant, FirstAdmin } from './tenant-schemas.js';
+import type { CreateTenant, FirstAdmin } from '@machinecare/shared';
 
 // TES admin work on tenants (M1-10, FR-PLT-001, FR-PLT-004, D-047, D-060), on the mc_platform
 // client. app.user_id is the signed-in TES admin, set inside each transaction only

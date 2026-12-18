@@ -24,7 +24,7 @@ import {
   orgUnitPatchSchema,
   teamMembersSchema,
   teamPatchSchema,
-} from './people-schemas.js';
+} from '@machinecare/shared';
 
 // Distributors, teams and org units (architecture 5, M1-11 rule 7): viewing needs the view
 // permission, creating and editing the manage permission, which only the tenant admin holds.

@@ -1,1 +1,10 @@
-export { normaliseSerial } from './serial';
+// @machinecare/shared: the Zod schemas and fixed lists the API and the web app both use
+// (trade-off 12). One definition each; a lint rule refuses a second copy in apps/.
+
+export * from './audit.js';
+export * from './modules.js';
+export * from './people.js';
+export * from './roles.js';
+export { normaliseSerial } from './serial.js';
+export * from './settings.js';
+export * from './tenants.js';

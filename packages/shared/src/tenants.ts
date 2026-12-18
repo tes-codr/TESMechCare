@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { V1_MODULES } from '../../common/access/modules.js';
+import { V1_MODULES } from './modules.js';
 
 // Input for the tenant endpoints (M1-10). Every object is strict: an unknown field, such as
 // `status` or `modules` sent to the tenant admin's profile endpoint, is refused, never ignored.

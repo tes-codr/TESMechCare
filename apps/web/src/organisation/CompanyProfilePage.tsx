@@ -1,3 +1,5 @@
+import { profilePatchSchema } from '@machinecare/shared';
+import { check } from '../forms/validate';
 import { Group, SimpleGrid, Stack } from '@mantine/core';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, describeError } from '../access/api';
@@ -86,26 +88,34 @@ export function CompanyProfilePage() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!profile) return;
-    const found = text('name').trim().length < 2 ? { name: 'Enter the company name' } : {};
-    setErrors(found);
-    setMessage(undefined);
-    if (Object.keys(found).length > 0) return;
     const address = Object.fromEntries(
       ADDRESS.map(([key]) => [key, text(key).trim()]).filter(([, v]) => v !== ''),
     );
+    const body = {
+      version: profile.version,
+      name: text('name').trim(),
+      legalName: orNull('legalName'),
+      address: Object.keys(address).length > 0 ? address : null,
+      timezone: text('timezone').trim(),
+      currency: text('currency').trim().toUpperCase(),
+      locale: text('locale').trim(),
+      dateFormat: text('dateFormat'),
+      servicePhone: orNull('servicePhone'),
+    };
+    // The same schema the API uses (@machinecare/shared); address fields show under their own names.
+    const checked = check(profilePatchSchema, body);
+    setErrors(
+      checked.ok
+        ? {}
+        : Object.fromEntries(
+            Object.entries(checked.errors).map(([path, t]) => [path.replace(/^address\./, ''), t]),
+          ),
+    );
+    setMessage(undefined);
+    if (!checked.ok) return;
     setBusy(true);
     try {
-      const saved = await api<Profile>('PATCH', '/tenant', {
-        version: profile.version,
-        name: text('name').trim(),
-        legalName: orNull('legalName'),
-        address: Object.keys(address).length > 0 ? address : null,
-        timezone: text('timezone').trim(),
-        currency: text('currency').trim().toUpperCase(),
-        locale: text('locale').trim(),
-        dateFormat: text('dateFormat'),
-        servicePhone: orNull('servicePhone'),
-      });
+      const saved = await api<Profile>('PATCH', '/tenant', body);
       setProfile(saved);
       setForm(toForm(saved));
       setMessage({ tone: 'success', text: 'Company profile saved.' });

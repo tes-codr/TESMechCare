@@ -6,7 +6,7 @@ import { isUniqueViolation } from '../db/errors.js';
 import type { Tx } from '../db/prisma.js';
 import { normaliseEmail } from '../email.js';
 import { AppError } from '../errors/app-error.js';
-import { platformSettingsSchema } from '../settings/schemas.js';
+import { platformSettingsSchema } from '@machinecare/shared';
 import { type AuthService, type AuthServiceOptions } from './auth.service.js';
 import { checkBreachedPassword } from './breach-check.js';
 import { LinkLimiter } from './link-limiter.js';

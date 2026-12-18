@@ -8,17 +8,9 @@
 // from platform_admins, never from a membership role. A tenant session holds only tenant
 // permissions and a TES admin session only platform permissions (require-permission.ts).
 
-export const STAFF_ROLES = [
-  'tenant_admin',
-  'management',
-  'service_manager',
-  'contract_manager',
-  'engineer',
-] as const;
-export const DISTRIBUTOR_ROLES = ['distributor_admin', 'distributor_engineer'] as const;
-// Customer roles return in M2 with customer memberships (D-062).
-export const ROLES = [...STAFF_ROLES, ...DISTRIBUTOR_ROLES] as const;
-export type Role = (typeof ROLES)[number];
+import { DISTRIBUTOR_ROLES, ROLES, type Role, STAFF_ROLES } from '@machinecare/shared';
+
+export { DISTRIBUTOR_ROLES, ROLES, STAFF_ROLES, type Role };
 
 /**
  * The role a tenant must always keep one active holder of (M1-11 rule 4). A rule about the

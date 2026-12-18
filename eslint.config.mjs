@@ -22,6 +22,51 @@ const testSkipBan = [
   },
 ];
 
+// The Zod schemas and fixed lists that live in packages/shared (M2-1): the apps import them from
+// @machinecare/shared and never define a second copy under the same name.
+const SHARED_NAMES = [
+  'tenantSettingsSchema',
+  'tenantSettingsPatchSchema',
+  'platformSettingsSchema',
+  'platformSettingsPatchSchema',
+  'profileFields',
+  'profilePatchSchema',
+  'firstAdminSchema',
+  'createTenantSchema',
+  'statusChangeSchema',
+  'moduleChangeSchema',
+  'settingsPatchSchema',
+  'contactPhone',
+  'reasonSchema',
+  'newPersonSchema',
+  'personPatchSchema',
+  'rolesSchema',
+  'peopleQuerySchema',
+  'PERSON_STATES',
+  'distributorSchema',
+  'newDistributorSchema',
+  'distributorPatchSchema',
+  'newTeamSchema',
+  'teamPatchSchema',
+  'teamMembersSchema',
+  'newOrgUnitSchema',
+  'orgUnitPatchSchema',
+  'ORG_UNIT_TYPES',
+  'auditQuerySchema',
+  'tenantAuditReadSchema',
+  'STAFF_ROLES',
+  'DISTRIBUTOR_ROLES',
+  'ROLES',
+  'V1_MODULES',
+  'DATE_FORMATS',
+];
+const sharedCopyBan = [
+  {
+    selector: `VariableDeclarator[id.name=/^(${SHARED_NAMES.join('|')})$/]`,
+    message: 'Import this from @machinecare/shared; never define a second copy (M2-1).',
+  },
+];
+
 // In flat config a later no-restricted-syntax replaces an earlier one, so files that need both
 // bans get both lists in one block (the last block below).
 export default tseslint.config(
@@ -74,7 +119,7 @@ export default tseslint.config(
           ],
         },
       ],
-      'no-restricted-syntax': ['error', ...prismaInsertBan],
+      'no-restricted-syntax': ['error', ...prismaInsertBan, ...sharedCopyBan],
     },
   },
   {
@@ -84,13 +129,20 @@ export default tseslint.config(
   {
     files: ['apps/api/src/**/*.test.ts'],
     ignores: ['apps/api/src/common/db/**'],
-    rules: { 'no-restricted-syntax': ['error', ...prismaInsertBan, ...testSkipBan] },
+    rules: {
+      'no-restricted-syntax': ['error', ...prismaInsertBan, ...testSkipBan, ...sharedCopyBan],
+    },
   },
   {
     files: ['apps/web/**/*.{ts,tsx}'],
     languageOptions: {
       globals: { ...globals.browser },
     },
+    rules: { 'no-restricted-syntax': ['error', ...sharedCopyBan] },
+  },
+  {
+    files: ['apps/web/**/*.test.{ts,tsx}', 'apps/web/**/*.spec.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...testSkipBan, ...sharedCopyBan] },
   },
   {
     // Screens use Mantine only through the shared components, and directly only for layout
