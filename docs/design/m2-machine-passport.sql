@@ -1,4 +1,6 @@
--- M2 Machine passport: the whole M2 schema, for review. NOT APPLIED ANYWHERE.
+-- M2 Machine passport: the whole M2 schema. Reviewed and tested on PostgreSQL 16, 18-Dec-2026,
+-- with four corrections (site of owner or operator, history sites, append-only history grants,
+-- QR functions writing both QR tables). NOT APPLIED ANYWHERE until M2-2.
 -- Planned as one migration after 20261217140000_m1_10_first_admin, run as mc_owner in one
 -- transaction (task M2-2). It follows architecture 3.1 (conventions), 3.4 to 3.6 (tables),
 -- 3.11 (non-standard policies) and 3.12 (roles, grants, lookup functions), and D-040, D-044,
@@ -303,6 +305,8 @@ CREATE TABLE app.machines (
   operator_customer_id       uuid,
   paying_customer_id         uuid NOT NULL,
   site_id                    uuid NOT NULL,
+  -- The customer whose site the machine is at: the owner or the operator (Q-M2-3).
+  site_customer_id           uuid NOT NULL,
   manufacture_date           date,
   delivery_date              date,
   installation_date          date,
@@ -334,7 +338,10 @@ CREATE TABLE app.machines (
   FOREIGN KEY (tenant_id, customer_id) REFERENCES app.customers (tenant_id, id),
   FOREIGN KEY (tenant_id, operator_customer_id) REFERENCES app.customers (tenant_id, id),
   FOREIGN KEY (tenant_id, paying_customer_id) REFERENCES app.customers (tenant_id, id),
-  FOREIGN KEY (tenant_id, site_id, customer_id) REFERENCES app.customer_sites (tenant_id, id, customer_id),
+  FOREIGN KEY (tenant_id, site_id, site_customer_id)
+    REFERENCES app.customer_sites (tenant_id, id, customer_id),
+  CHECK (site_customer_id = customer_id
+         OR (operator_customer_id IS NOT NULL AND site_customer_id = operator_customer_id)),
   FOREIGN KEY (tenant_id, selling_distributor_id) REFERENCES app.distributors (tenant_id, id),
   FOREIGN KEY (tenant_id, created_by_distributor_id) REFERENCES app.distributors (tenant_id, id),
   FOREIGN KEY (tenant_id, replaced_by_machine_id) REFERENCES app.machines (tenant_id, id),
@@ -448,8 +455,12 @@ CREATE TABLE app.machine_ownership_history (
   FOREIGN KEY (tenant_id, machine_id) REFERENCES app.machines (tenant_id, id),
   FOREIGN KEY (tenant_id, from_customer_id) REFERENCES app.customers (tenant_id, id),
   FOREIGN KEY (tenant_id, to_customer_id) REFERENCES app.customers (tenant_id, id),
-  FOREIGN KEY (tenant_id, from_site_id) REFERENCES app.customer_sites (tenant_id, id),
-  FOREIGN KEY (tenant_id, to_site_id) REFERENCES app.customer_sites (tenant_id, id),
+  FOREIGN KEY (tenant_id, from_site_id, from_customer_id)
+    REFERENCES app.customer_sites (tenant_id, id, customer_id),
+  FOREIGN KEY (tenant_id, to_site_id, to_customer_id)
+    REFERENCES app.customer_sites (tenant_id, id, customer_id),
+  CHECK (from_site_id IS NULL OR from_customer_id IS NOT NULL),
+  CHECK (to_site_id IS NULL OR to_customer_id IS NOT NULL),
   CHECK (num_nonnulls(applied_at, cancelled_at) <= 1),
   -- An owner change always names the new owner; an operator change may remove the operator.
   CHECK (kind <> 'owner' OR to_customer_id IS NOT NULL),
@@ -683,16 +694,25 @@ CREATE POLICY lookup_card_read ON app.files FOR SELECT TO mc_lookup USING (true)
 -- -------------------------------------------------------------------------------------
 GRANT SELECT, INSERT, UPDATE ON app.customers, app.customer_sites, app.contacts,
   app.external_id_map, app.product_models, app.components, app.reading_parameters,
-  app.machine_configuration, app.machine_components, app.machine_distributor_links,
-  app.machine_ownership_history, app.machine_readings, app.machine_activity_events,
-  app.machine_qr_tokens, app.attachments, app.import_batches TO mc_app;
+  app.machine_configuration, app.machine_components, app.import_batches TO mc_app;
+-- History is never rewritten: only these status columns change after insert.
+GRANT SELECT, INSERT ON app.machine_distributor_links, app.machine_ownership_history,
+  app.machine_readings, app.machine_activity_events, app.attachments TO mc_app;
+GRANT UPDATE (valid_to, reason, updated_at, version) ON app.machine_distributor_links TO mc_app;
+GRANT UPDATE (applied_at, cancelled_at, updated_at, version) ON app.machine_ownership_history TO mc_app;
+GRANT UPDATE (status, review_note, reviewed_by, reviewed_at, updated_at, version) ON app.machine_readings TO mc_app;
+GRANT UPDATE (customer_visible, in_service_summary, updated_at, version) ON app.machine_activity_events TO mc_app;
+GRANT UPDATE (category, title, visible_to_customer, kept_after_transfer, removed_at, updated_at, version)
+  ON app.attachments TO mc_app;
+-- QR tokens are written only by qr_register and qr_remove, so the two tables always agree.
+GRANT SELECT ON app.machine_qr_tokens TO mc_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.customer_relationships, app.membership_sites TO mc_app;
 GRANT SELECT, INSERT ON app.import_row_errors TO mc_app;
 -- machines: id is set on insert only; tenant_id never changes.
 GRANT SELECT ON app.machines TO mc_app;
 GRANT INSERT ON app.machines TO mc_app;
 GRANT UPDATE (manufacturer_id, model_id, serial_raw, serial_norm, serial_missing_reason,
-              customer_id, operator_customer_id, paying_customer_id, site_id,
+              customer_id, operator_customer_id, paying_customer_id, site_id, site_customer_id,
               manufacture_date, delivery_date, installation_date, activation_date, retirement_date,
               lifecycle_status, approval_status, rejection_reason, connectivity_mode,
               operating_status, operating_status_observed_at, operating_status_source,
@@ -721,6 +741,11 @@ GRANT INSERT (tenant_id, code, name, unit, increasing, created_by) ON app.readin
 GRANT SELECT (token_hash, tenant_id, machine_id), INSERT (token_hash, tenant_id, machine_id), DELETE
   ON app.qr_lookup TO mc_lookup;
 GRANT SELECT (id, tenant_id, model_id, approval_status, lifecycle_status) ON app.machines TO mc_lookup;
+GRANT SELECT (id, tenant_id, machine_id, token_hash, revoked_at, version),
+      INSERT (tenant_id, machine_id, token_hash, hint, created_by),
+      UPDATE (revoked_at, revoked_reason, updated_at, version) ON app.machine_qr_tokens TO mc_lookup;
+CREATE POLICY lookup_qr_tokens ON app.machine_qr_tokens FOR ALL TO mc_lookup
+  USING (tenant_id = app.app_tenant_id()) WITH CHECK (tenant_id = app.app_tenant_id());
 GRANT SELECT (id, tenant_id, family, model, variant) ON app.product_models TO mc_lookup;
 GRANT SELECT (id, tenant_id, storage_key, upload_status, deleted_at) ON app.files TO mc_lookup;
 -- tenants (id, name, status) is already granted (M1-8); the card adds these:
@@ -736,8 +761,8 @@ CREATE FUNCTION app.qr_resolve(p_token_hash bytea)
     SELECT q.tenant_id, q.machine_id FROM app.qr_lookup q WHERE q.token_hash = p_token_hash
   $$;
 
--- Registers (or replaces) the machine's token, for the session's tenant only.
-CREATE FUNCTION app.qr_register(p_machine_id uuid, p_token_hash bytea)
+-- Issues the machine's token, revoking any earlier one, in both tables at once; session's tenant only.
+CREATE FUNCTION app.qr_register(p_machine_id uuid, p_token_hash bytea, p_hint text, p_reason text)
   RETURNS void
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, app, pg_temp
@@ -748,16 +773,22 @@ CREATE FUNCTION app.qr_register(p_machine_id uuid, p_token_hash bytea)
     IF v_tenant IS NULL THEN
       RAISE EXCEPTION 'tenant not set' USING ERRCODE = '42501';
     END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('qr:' || p_machine_id::text, 0));
     IF NOT EXISTS (SELECT 1 FROM app.machines m WHERE m.id = p_machine_id AND m.tenant_id = v_tenant) THEN
       RAISE EXCEPTION 'machine not found' USING ERRCODE = 'P0002';
     END IF;
+    UPDATE app.machine_qr_tokens t SET revoked_at = now(), revoked_reason = coalesce(p_reason, 'replaced'),
+           updated_at = now(), version = t.version + 1
+     WHERE t.tenant_id = v_tenant AND t.machine_id = p_machine_id AND t.revoked_at IS NULL;
     DELETE FROM app.qr_lookup q WHERE q.tenant_id = v_tenant AND q.machine_id = p_machine_id;
+    INSERT INTO app.machine_qr_tokens (tenant_id, machine_id, token_hash, hint, created_by)
+    VALUES (v_tenant, p_machine_id, p_token_hash, p_hint, app.app_user_id());
     INSERT INTO app.qr_lookup (token_hash, tenant_id, machine_id) VALUES (p_token_hash, v_tenant, p_machine_id);
   END
   $$;
 
--- Removes the machine's token (revoked label), for the session's tenant only.
-CREATE FUNCTION app.qr_remove(p_machine_id uuid)
+-- Revokes the machine's token (label withdrawn), in both tables; session's tenant only.
+CREATE FUNCTION app.qr_remove(p_machine_id uuid, p_reason text)
   RETURNS void
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, app, pg_temp
@@ -768,6 +799,13 @@ CREATE FUNCTION app.qr_remove(p_machine_id uuid)
     IF v_tenant IS NULL THEN
       RAISE EXCEPTION 'tenant not set' USING ERRCODE = '42501';
     END IF;
+    IF p_reason IS NULL OR length(btrim(p_reason)) = 0 THEN
+      RAISE EXCEPTION 'a reason is required' USING ERRCODE = '22023';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('qr:' || p_machine_id::text, 0));
+    UPDATE app.machine_qr_tokens t SET revoked_at = now(), revoked_reason = p_reason,
+           updated_at = now(), version = t.version + 1
+     WHERE t.tenant_id = v_tenant AND t.machine_id = p_machine_id AND t.revoked_at IS NULL;
     DELETE FROM app.qr_lookup q WHERE q.tenant_id = v_tenant AND q.machine_id = p_machine_id;
   END
   $$;
@@ -792,14 +830,14 @@ CREATE FUNCTION app.public_machine_card(p_token_hash bytea)
     WHERE q.token_hash = p_token_hash AND t.status = 'active' AND m.approval_status = 'approved'
   $$;
 
-REVOKE EXECUTE ON FUNCTION app.qr_resolve(bytea), app.qr_register(uuid, bytea),
-  app.qr_remove(uuid), app.public_machine_card(bytea) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.qr_resolve(bytea), app.qr_register(uuid, bytea),
-  app.qr_remove(uuid), app.public_machine_card(bytea) TO mc_app;
+REVOKE EXECUTE ON FUNCTION app.qr_resolve(bytea), app.qr_register(uuid, bytea, text, text),
+  app.qr_remove(uuid, text), app.public_machine_card(bytea) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.qr_resolve(bytea), app.qr_register(uuid, bytea, text, text),
+  app.qr_remove(uuid, text), app.public_machine_card(bytea) TO mc_app;
 GRANT CREATE ON SCHEMA app TO mc_lookup;
 ALTER FUNCTION app.qr_resolve(bytea) OWNER TO mc_lookup;
-ALTER FUNCTION app.qr_register(uuid, bytea) OWNER TO mc_lookup;
-ALTER FUNCTION app.qr_remove(uuid) OWNER TO mc_lookup;
+ALTER FUNCTION app.qr_register(uuid, bytea, text, text) OWNER TO mc_lookup;
+ALTER FUNCTION app.qr_remove(uuid, text) OWNER TO mc_lookup;
 ALTER FUNCTION app.public_machine_card(bytea) OWNER TO mc_lookup;
 REVOKE CREATE ON SCHEMA app FROM mc_lookup;
 

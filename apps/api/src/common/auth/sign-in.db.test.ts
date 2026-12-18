@@ -239,6 +239,14 @@ describe('rule 7: no password, token or typed email in logs or audit; locks audi
   });
 });
 
+/**
+ * What a failing check prints: status, error code and request ID only. Never the body as a
+ * whole, a password, a cookie or a token.
+ */
+function outcome(result: { status: number; body: Record<string, unknown> }): string {
+  return `status ${result.status}, code ${String(result.body['code'] ?? '-')}, requestId ${String(result.body['requestId'] ?? '-')}`;
+}
+
 describe('rule 10 and D-071: admin sign-in without MFA, by environment (MFA arrives in M6)', () => {
   const cases = [
     { appEnv: 'local', allowAdminWithoutMfa: undefined, admins: 'allowed' },
@@ -261,7 +269,8 @@ describe('rule 10 and D-071: admin sign-in without MFA, by environment (MFA arri
       await addMember(pools, tenantA, engineer, ['engineer']);
       // A session made where admins are allowed (test), to carry into this environment.
       const inTest = browser();
-      expect((await inTest.signIn(tenantAdmin.email, tenantAdmin.password)).status).toBe(200);
+      const first = await inTest.signIn(tenantAdmin.email, tenantAdmin.password);
+      expect(first.status, `sign-in where admins are allowed: ${outcome(first)}`).toBe(200);
 
       const here = await startAuthApp({
         appEnv,
@@ -271,20 +280,23 @@ describe('rule 10 and D-071: admin sign-in without MFA, by environment (MFA arri
         for (const admin of [tenantAdmin, tesAdmin]) {
           const result = await new Browser(here.base).signIn(admin.email, admin.password);
           if (admins === 'allowed') {
-            expect(result.status).toBe(200);
+            expect(result.status, `admin sign-in: ${outcome(result)}`).toBe(200);
           } else {
-            expect(result.status).toBe(403);
-            expect(result.body.code).toBe('MFA_REQUIRED');
+            expect(result.status, `admin sign-in: ${outcome(result)}`).toBe(403);
+            expect(result.body.code, `admin sign-in: ${outcome(result)}`).toBe('MFA_REQUIRED');
             expect(result.setCookies).toEqual([]);
           }
         }
-        expect(
-          (await new Browser(here.base).signIn(engineer.email, engineer.password)).status,
-        ).toBe(200);
+        const engineerSignIn = await new Browser(here.base).signIn(
+          engineer.email,
+          engineer.password,
+        );
+        expect(engineerSignIn.status, `engineer sign-in: ${outcome(engineerSignIn)}`).toBe(200);
         // An admin session made elsewhere works here only where admins are allowed.
         const carried = new Browser(here.base, inTest.ip);
         carried.cookies.set('__Host-mc_session', inTest.sessionToken ?? '');
-        expect((await carried.call('GET', '/auth/me')).status).toBe(
+        const carriedMe = await carried.call('GET', '/auth/me');
+        expect(carriedMe.status, `carried session: ${outcome(carriedMe)}`).toBe(
           admins === 'allowed' ? 200 : 401,
         );
       } finally {

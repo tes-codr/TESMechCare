@@ -2,7 +2,7 @@
 
 ## In progress
 M1-1 to M1-4 done. The M1 migration `20261216120000_m1_platform` is frozen (D-062): every schema change is a new migration. CI runs on every push (https://github.com/tes-codr/TESMechCare, D-067). Inserts into `memberships` and `audit_log` go only through the db layer's insert functions (D-066).
-M0 done. **M1 done 18-Dec-2026** (all tasks M1-1 to M1-12 except M1-7 and M1-9, which moved to M6 by D-071; CI passed; done-when checked). Next: M2, planned in `docs/design/m2-plan.md` (waiting for approval).
+M0 done. **M1 done 18-Dec-2026** (all tasks M1-1 to M1-12 except M1-7 and M1-9, which moved to M6 by D-071; CI passed; done-when checked). Next: M2, planned in `docs/design/m2-plan.md` (approved, D-077): M2-1, then M2-2.
 
 ## Milestones
 | Milestone | Scope | Done when |
@@ -103,14 +103,14 @@ Built first in M6, in this order (M1-7, M1-9, M1-8b), before any production use 
 | P8 | Required numbering format? | M2 |
 | P9 | Answered for engineers 17-Dec-2026 (D-072): every engineer has an email address and a phone number. Email is required for every user and is the only sign-in name. **Still to confirm with the pilot: customer users** | M5 |
 | P10 | Does the pilot have machines where the owner and operator are different companies? | M2 |
-| Q-M2-1 | Label printer and stock (thermal size or A4 sheets; outdoor or oil-resistant)? | M2-9 |
-| Q-M2-2 | Is the public QR card content right (tenant logo and name, model, service phone)? Add a support email or WhatsApp number? | M2-9 |
-| Q-M2-3 | When owner and operator differ, whose site is the machine at? The design ties the site to the owner | M2-2, M2-7 |
-| Q-M2-4 | May two customers share a GSTIN? The import uses GSTIN as a match key | M2-4, M2-10 |
-| Q-M2-5 | Which external systems send IDs (`tally`, `sap`, …)? | M2-10 |
-| Q-M2-6 | Who approves distributor-created machines: tenant admin only, or also service and contract managers? | M2-6 |
-| Q-M2-7 | Printable SVG label in M2 and PDF label in M3, instead of moving the PDF worker into M2? | M2-9 |
-| Q-M2-8 | Approve the planned dependencies when their task starts: `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `file-type` (M2-5), `qrcode` (M2-9), `csv-parse` (M2-10) | M2-5, M2-9, M2-10 |
+| Q-M2-1 | Answered 18-Dec-2026 (D-077): A4 sheets of 3 × 8 until the pilot answers | — |
+| Q-M2-2 | Answered 18-Dec-2026 (D-077): public card as planned | — |
+| Q-M2-3 | Answered 18-Dec-2026 (D-077): the site may belong to the owner or the operator | — |
+| Q-M2-4 | Answered 18-Dec-2026 (D-077): GSTIN not unique; format checked; warning on screen; import matches external ID, then GSTIN plus name; several matches = error for review | — |
+| Q-M2-5 | Answered 18-Dec-2026 (D-077): the tenant admin types the external system name | — |
+| Q-M2-6 | Answered 18-Dec-2026 (D-077): tenant admin and service manager | — |
+| Q-M2-7 | Answered 18-Dec-2026 (D-077): printable label page in M2, PDF label in M3 | — |
+| Q-M2-8 | Answered 18-Dec-2026 (D-077): all five dependencies approved | — |
 
 ### Defaults until answered
 | Item | Default |
