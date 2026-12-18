@@ -103,6 +103,14 @@ Built first in M6, in this order (M1-7, M1-9, M1-8b), before any production use 
 | P8 | Required numbering format? | M2 |
 | P9 | Answered for engineers 17-Dec-2026 (D-072): every engineer has an email address and a phone number. Email is required for every user and is the only sign-in name. **Still to confirm with the pilot: customer users** | M5 |
 | P10 | Does the pilot have machines where the owner and operator are different companies? | M2 |
+| Q-M2-1 | Label printer and stock (thermal size or A4 sheets; outdoor or oil-resistant)? | M2-9 |
+| Q-M2-2 | Is the public QR card content right (tenant logo and name, model, service phone)? Add a support email or WhatsApp number? | M2-9 |
+| Q-M2-3 | When owner and operator differ, whose site is the machine at? The design ties the site to the owner | M2-2, M2-7 |
+| Q-M2-4 | May two customers share a GSTIN? The import uses GSTIN as a match key | M2-4, M2-10 |
+| Q-M2-5 | Which external systems send IDs (`tally`, `sap`, …)? | M2-10 |
+| Q-M2-6 | Who approves distributor-created machines: tenant admin only, or also service and contract managers? | M2-6 |
+| Q-M2-7 | Printable SVG label in M2 and PDF label in M3, instead of moving the PDF worker into M2? | M2-9 |
+| Q-M2-8 | Approve the planned dependencies when their task starts: `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `file-type` (M2-5), `qrcode` (M2-9), `csv-parse` (M2-10) | M2-5, M2-9, M2-10 |
 
 ### Defaults until answered
 | Item | Default |
