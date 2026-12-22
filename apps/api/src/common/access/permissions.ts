@@ -45,12 +45,16 @@ export const PERMISSIONS = [
   /** M2-3: manufacturers, models, components, reading parameters. */
   'catalogue.view',
   'catalogue.manage',
+  /** M2-4: customers, sites, contacts, relationships and external IDs. */
+  'customers.view',
+  'customers.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 const STAFF_READ: readonly Permission[] = [
   'tenant.profile.view',
   'catalogue.view',
+  'customers.view',
   'tenant.settings.view',
   'tenant.modules.view',
   'memberships.view',
@@ -62,8 +66,9 @@ const STAFF_READ: readonly Permission[] = [
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   tenant_admin: PERMISSIONS,
   management: STAFF_READ,
-  service_manager: STAFF_READ,
-  contract_manager: STAFF_READ,
+  // Service and contract managers keep customer records up to date (M2-4).
+  service_manager: [...STAFF_READ, 'customers.manage'],
+  contract_manager: [...STAFF_READ, 'customers.manage'],
   engineer: ['tenant.profile.view', 'catalogue.view'],
   // Within their own distributor only (AccessScope); never staff roles, never distributor_id.
   // Editable fields: display name, contact email, distributor roles and status (M1-11).
@@ -75,6 +80,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'memberships.suspend',
     'roles.assign_distributor',
     'catalogue.view',
+    // Within their scope: customers they created, and those of their linked machines (4.2).
+    'customers.view',
+    'customers.manage',
   ],
   // Catalogue read only for distributor users (M2-3).
   distributor_engineer: ['tenant.profile.view', 'catalogue.view'],
