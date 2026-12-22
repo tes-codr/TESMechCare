@@ -59,6 +59,16 @@ const SHARED_NAMES = [
   'ROLES',
   'V1_MODULES',
   'DATE_FORMATS',
+  'newManufacturerSchema',
+  'manufacturerPatchSchema',
+  'newModelSchema',
+  'modelPatchSchema',
+  'newComponentSchema',
+  'componentPatchSchema',
+  'newReadingParameterSchema',
+  'readingParameterPatchSchema',
+  'modelsQuerySchema',
+  'READING_CODE',
 ];
 const sharedCopyBan = [
   {
