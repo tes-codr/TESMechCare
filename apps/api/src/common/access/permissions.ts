@@ -56,6 +56,18 @@ export const PERMISSIONS = [
   'customers.manage',
   /** M2-5: upload files (attach them where the person may change the record). Customers from M5. */
   'files.upload',
+  /** M2-6: open machine records, within the caller's machine scope (machine-scope.ts). */
+  'machines.view',
+  /**
+   * M2-6: the machine scope is every machine of the caller's organisation (the tenant, or the
+   * distributor's linked machines). Without it, only machines on assigned work (4.2), which
+   * arrives with work orders in M3: until then, none.
+   */
+  'machines.browse',
+  /** M2-6: register and correct machines; distributor admins only their own pending or rejected ones. */
+  'machines.manage',
+  /** M2-6: approve or reject machines registered by a distributor (D-077). */
+  'machines.approve',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -64,6 +76,8 @@ const STAFF_READ: readonly Permission[] = [
   'catalogue.view',
   'customers.view',
   'files.upload',
+  'machines.view',
+  'machines.browse',
   'tenant.settings.view',
   'tenant.modules.view',
   'memberships.view',
@@ -75,10 +89,12 @@ const STAFF_READ: readonly Permission[] = [
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   tenant_admin: PERMISSIONS,
   management: STAFF_READ,
-  // Service and contract managers keep customer records up to date (M2-4).
-  service_manager: [...STAFF_READ, 'customers.manage'],
+  // Service and contract managers keep customer records up to date (M2-4). Machines are
+  // registered and approved by the tenant admin and service managers only (M2-6, D-077).
+  service_manager: [...STAFF_READ, 'customers.manage', 'machines.manage', 'machines.approve'],
   contract_manager: [...STAFF_READ, 'customers.manage'],
-  engineer: ['tenant.profile.view', 'catalogue.view', 'files.upload'],
+  // Engineers see only machines on their assigned work (4.2): none before M3.
+  engineer: ['tenant.profile.view', 'catalogue.view', 'files.upload', 'machines.view'],
   // Within their own distributor only (AccessScope); never staff roles, never distributor_id.
   // Editable fields: display name, contact email, distributor roles and status (M1-11).
   distributor_admin: [
@@ -93,9 +109,14 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'customers.view',
     'customers.manage',
     'files.upload',
+    // Machines linked to their distributor; they register machines that wait for approval and
+    // change only their own pending or rejected ones (M2-6).
+    'machines.view',
+    'machines.browse',
+    'machines.manage',
   ],
-  // Catalogue read only for distributor users (M2-3).
-  distributor_engineer: ['tenant.profile.view', 'catalogue.view', 'files.upload'],
+  // Catalogue read only for distributor users (M2-3); machines on assigned work only (M2-6).
+  distributor_engineer: ['tenant.profile.view', 'catalogue.view', 'files.upload', 'machines.view'],
 };
 
 type PermissionMap = Readonly<Record<string, readonly string[]>>;

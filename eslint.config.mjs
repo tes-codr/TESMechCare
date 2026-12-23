@@ -87,6 +87,20 @@ const SHARED_NAMES = [
   'ATTACHMENT_CATEGORIES',
   'newAttachmentSchema',
   'attachmentPatchSchema',
+  'serialNumber',
+  'APPROVAL_STATUSES',
+  'LIFECYCLE_STATUSES',
+  'CONNECTIVITY_MODES',
+  'MACHINE_STATUS_FILTERS',
+  'configurationEntrySchema',
+  'newMachineComponentSchema',
+  'machineComponentPatchSchema',
+  'newMachineSchema',
+  'machinePatchSchema',
+  'configurationPutSchema',
+  'approvalSchema',
+  'rejectionSchema',
+  'machinesQuerySchema',
 ];
 const sharedCopyBan = [
   {

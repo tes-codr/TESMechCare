@@ -131,6 +131,46 @@ export class CustomersService {
     return row;
   }
 
+  // --- for other modules (machines), inside their transaction ---------------------------------
+
+  /** The customer's status if it is in the caller's customer scope; otherwise NOT_FOUND. */
+  async customerInScope(tx: Tx, scope: CallerScope, id: string): Promise<{ status: string }> {
+    await this.inScope(tx, scope, id);
+    const rows = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM app.customers WHERE id = ${id}::uuid`;
+    return { status: rows[0]?.status ?? 'inactive' };
+  }
+
+  /** The site's customer and status; NOT_FOUND if there is no such site. */
+  async siteOf(tx: Tx, siteId: string): Promise<{ customerId: string; status: string }> {
+    const rows = await tx.$queryRaw<{ customer_id: string; status: string }[]>`
+      SELECT customer_id::text AS customer_id, status FROM app.customer_sites WHERE id = ${siteId}::uuid`;
+    const row = rows[0];
+    if (!row) throw new AppError('NOT_FOUND', 'Site not found');
+    return { customerId: row.customer_id, status: row.status };
+  }
+
+  /** Display names of customers and sites, by ID. */
+  async names(tx: Tx, customerIds: string[], siteIds: string[]) {
+    const customers = await tx.$queryRaw<{ id: string; name: string }[]>`
+      SELECT id::text AS id, display_name AS name FROM app.customers WHERE id = ANY(${customerIds}::uuid[])`;
+    const sites = await tx.$queryRaw<{ id: string; name: string }[]>`
+      SELECT id::text AS id, name FROM app.customer_sites WHERE id = ANY(${siteIds}::uuid[])`;
+    return {
+      customers: new Map(customers.map((c) => [c.id, c.name])),
+      sites: new Map(sites.map((s) => [s.id, s.name])),
+    };
+  }
+
+  /** Customers whose legal or display name contains the text (for searching machines). */
+  async matchingIds(tx: Tx, search: string): Promise<string[]> {
+    const pattern = `%${search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM app.customers
+      WHERE legal_name ILIKE ${pattern} OR display_name ILIKE ${pattern} LIMIT 500`;
+    return rows.map((r) => r.id);
+  }
+
   // --- customers ------------------------------------------------------------------------------
 
   list(auth: RequestAuth, query: CustomersQuery) {

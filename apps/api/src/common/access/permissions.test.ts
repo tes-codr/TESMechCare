@@ -63,12 +63,34 @@ describe('D-003 role-to-permission map', () => {
 
   it('combines the permissions of several roles', () => {
     expect(permissionsOf(['engineer', 'distributor_admin'])).toContain('memberships.invite');
-    // M2-3: engineers also read the catalogue.
+    // M2-3: engineers also read the catalogue; M2-6: machines on their assigned work.
     expect(permissionsOf(['engineer'])).toEqual([
       'tenant.profile.view',
       'catalogue.view',
       'files.upload',
+      'machines.view',
     ]);
+  });
+
+  it('M2-6 (D-077, D-078): who may view, browse, register and approve machines', () => {
+    const holders = (permission: string) =>
+      [...STAFF_ROLES, ...DISTRIBUTOR_ROLES].filter((role) => hasPermission([role], permission));
+    expect(holders('machines.view').sort()).toEqual(
+      [...STAFF_ROLES, ...DISTRIBUTOR_ROLES].slice().sort(),
+    );
+    expect(holders('machines.browse').sort()).toEqual([
+      'contract_manager',
+      'distributor_admin',
+      'management',
+      'service_manager',
+      'tenant_admin',
+    ]);
+    expect(holders('machines.manage').sort()).toEqual([
+      'distributor_admin',
+      'service_manager',
+      'tenant_admin',
+    ]);
+    expect(holders('machines.approve').sort()).toEqual(['service_manager', 'tenant_admin']);
   });
 
   it('lets only the right roles give each role', () => {
