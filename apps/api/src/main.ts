@@ -9,6 +9,7 @@ import { loadAppConfig } from './common/config/app-config.js';
 import { createDbClients } from './common/db/prisma.js';
 import { requireEnv } from './common/env.js';
 import { configureApp } from './common/http/configure-app.js';
+import { ObjectStorage, storageConfigFromEnv } from './common/storage/object-storage.js';
 
 // The API process. Settings come only from the environment (deployed: Secrets Manager;
 // locally: `start:local` passes the repo's .env to Node).
@@ -17,6 +18,9 @@ async function bootstrap(): Promise<void> {
   // Refuses to start on a bad or forbidden ALLOW_ADMIN_WITHOUT_MFA (D-071).
   const config = loadAppConfig();
   const clients = createDbClients();
+  const storage = new ObjectStorage(storageConfigFromEnv());
+  // Servers have their bucket made once at deployment (M2-13); local, test and CI make it here.
+  if (['local', 'test', 'ci'].includes(config.appEnv)) await storage.ensureBucket();
   // Commands fail at once while Redis is down, so the in-memory limiter takes over (8.2).
   const redis = new Redis(requireEnv('REDIS_URL'), {
     enableOfflineQueue: false,
@@ -32,6 +36,7 @@ async function bootstrap(): Promise<void> {
         app: clients.app,
         auth: clients.auth,
         platform: clients.platform,
+        storage,
         config,
         redis,
         pwnedPasswordsUrl: requireEnv('PWNED_PASSWORDS_URL'),

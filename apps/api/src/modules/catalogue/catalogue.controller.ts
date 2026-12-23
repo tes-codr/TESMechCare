@@ -12,7 +12,9 @@ import {
   Req,
 } from '@nestjs/common';
 import {
+  attachmentPatchSchema,
   componentPatchSchema,
+  newAttachmentSchema,
   manufacturerPatchSchema,
   modelPatchSchema,
   modelsQuerySchema,
@@ -26,6 +28,7 @@ import { RequireModule } from '../../common/access/modules.js';
 import { RequirePermission } from '../../common/access/require-permission.js';
 import type { RequestAuth } from '../../common/auth/auth.service.js';
 import type { RequestWithId } from '../../common/errors/request-id.js';
+import { FilesService } from '../../common/files/files.service.js';
 import { CatalogueService } from './catalogue.service.js';
 
 // Catalogue endpoints (architecture 5, M2-3). Part of Machine Registry: every endpoint needs the
@@ -78,7 +81,29 @@ export class ManufacturersController {
 @Controller('models')
 @RequireModule('REGISTRY')
 export class ModelsController {
-  constructor(@Inject(CatalogueService) private readonly catalogue: CatalogueService) {}
+  constructor(
+    @Inject(CatalogueService) private readonly catalogue: CatalogueService,
+    @Inject(FilesService) private readonly files: FilesService,
+  ) {}
+
+  /** The model's documents, such as manuals (M2-5). */
+  @Get(':id/attachments')
+  @RequirePermission('catalogue.view')
+  attachments(@Param('id', uuid) id: string, @Req() request: Request) {
+    return this.files.listModelAttachments(authOf(request), id);
+  }
+
+  @Post(':id/attachments')
+  @HttpCode(201)
+  @RequirePermission('catalogue.manage')
+  attach(@Param('id', uuid) id: string, @Body() body: unknown, @Req() request: Request) {
+    return this.files.attachToModel(
+      authOf(request),
+      id,
+      newAttachmentSchema.parse(body),
+      requestId(request),
+    );
+  }
 
   @Get()
   @RequirePermission('catalogue.view')
@@ -174,6 +199,24 @@ export class ReadingParametersController {
       authOf(request),
       id,
       readingParameterPatchSchema.parse(body),
+      requestId(request),
+    );
+  }
+}
+
+@Controller('attachments')
+@RequireModule('REGISTRY')
+export class AttachmentsController {
+  constructor(@Inject(FilesService) private readonly files: FilesService) {}
+
+  /** Rename, re-categorise or remove (hide) a model document; nothing is deleted. */
+  @Patch(':id')
+  @RequirePermission('catalogue.manage')
+  update(@Param('id', uuid) id: string, @Body() body: unknown, @Req() request: Request) {
+    return this.files.updateModelAttachment(
+      authOf(request),
+      id,
+      attachmentPatchSchema.parse(body),
       requestId(request),
     );
   }

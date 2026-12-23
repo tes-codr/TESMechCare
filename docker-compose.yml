@@ -57,6 +57,12 @@ services:
       - seaweedfs-data:/data
       # Generated from .env by `pnpm setup:local`; ignored by git.
       - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      # Healthy only once the S3 port answers, so `--wait` fails here rather than in the tests.
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8333/healthz']
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   mailpit:
     image: axllent/mailpit:v1.34.1

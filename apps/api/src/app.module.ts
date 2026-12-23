@@ -2,6 +2,7 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import { AuditModule } from './common/audit/audit.module.js';
 import { AuthModule } from './common/auth/auth.module.js';
 import type { AuthServiceOptions } from './common/auth/auth.service.js';
+import { FilesModule } from './common/files/files.module.js';
 import { HealthController } from './common/health/health.controller.js';
 import { HealthService } from './common/health/health.service.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
@@ -24,6 +25,7 @@ export class AppModule {
         AuthModule.register(options),
         PlatformModule,
         AuditListModule,
+        FilesModule,
         CatalogueModule,
         CustomersModule,
       ],

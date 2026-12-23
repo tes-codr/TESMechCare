@@ -3,6 +3,7 @@
 export { AppLayout, MAIN_ID, type AppLayoutProps, type NavItem } from './AppLayout';
 export { AppProviders } from './AppProviders';
 export { Button, type ButtonProps, type ButtonVariant } from './Button';
+export { FileField, type FileFieldProps } from './FileField';
 export {
   CheckboxField,
   NumberField,
