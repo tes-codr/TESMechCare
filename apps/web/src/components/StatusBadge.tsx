@@ -32,6 +32,11 @@ export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
   installed: { label: 'Installed', tone: 'info' },
   retired: { label: 'Retired', tone: 'neutral' },
   replaced: { label: 'Replaced', tone: 'neutral' },
+  // Ownership changes (M2-7).
+  change_applied: { label: 'Done', tone: 'success' },
+  change_waiting: { label: 'Waiting', tone: 'info' },
+  change_cancelled: { label: 'Cancelled', tone: 'neutral' },
+  change_needs_review: { label: 'Needs review', tone: 'warning' },
 };
 
 export function StatusBadge({ status }: { status: string }) {

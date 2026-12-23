@@ -58,6 +58,15 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
   }, [load]);
 
   // Approvers see how many machines wait for them, with the way to them.
+  const [toReview, setToReview] = useState(0);
+  const transfers = can('machines.transfer');
+  // Staff who schedule ownership changes see those the job cancelled for review (M2-7).
+  useEffect(() => {
+    if (approvals || !transfers) return;
+    api<Page>('GET', '/ownership-changes?status=needs_review&pageSize=1')
+      .then((r) => setToReview(r.total))
+      .catch(() => setToReview(0));
+  }, [approvals, transfers]);
   const approver = can('machines.approve');
   useEffect(() => {
     if (approvals || !approver) return;
@@ -93,6 +102,19 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
             <span>{`${waiting} ${waiting === 1 ? 'machine waits' : 'machines wait'} for your approval.`}</span>
             <Button variant="secondary" onClick={() => void navigate('/machines/approvals')}>
               Review
+            </Button>
+          </Group>
+        </Notice>
+      )}
+      {toReview > 0 && (
+        <Notice tone="warning">
+          <Group justify="space-between" wrap="wrap" gap="xs">
+            <span>{`${toReview} scheduled ownership ${toReview === 1 ? 'change' : 'changes'} could not apply and ${toReview === 1 ? 'needs' : 'need'} review.`}</span>
+            <Button
+              variant="secondary"
+              onClick={() => void navigate('/machines/changes-to-review')}
+            >
+              Review changes
             </Button>
           </Group>
         </Notice>

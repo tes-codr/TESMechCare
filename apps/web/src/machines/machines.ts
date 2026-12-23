@@ -72,6 +72,10 @@ export interface MachineDetail {
   canChange: boolean;
   canApprove: boolean;
   canResubmit: boolean;
+  /** M2-7: owner, operator, payer and distributor changes, replace and retire. */
+  canTransfer: boolean;
+  replacedBy: string | null;
+  replaces: string | null;
 }
 
 /** How a machine is named on screen: its serial, or the reason it has none. */

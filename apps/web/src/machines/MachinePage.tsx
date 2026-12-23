@@ -27,6 +27,7 @@ import {
   serialText,
   statusOf,
 } from './machines';
+import { DistributorPanel, EndOfServicePanel, OwnershipPanel } from './OwnershipPanels';
 
 // Machine passport (M2-6): status and the next action first (approve, reject, send again), then
 // the details, configuration, components and documents. Changes use the version the page loaded,
@@ -59,6 +60,8 @@ export function MachinePage() {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | undefined>();
   const [editing, setEditing] = useState<'details' | 'configuration' | undefined>();
+  // Counts saved changes, so the ownership history reloads after each one.
+  const [saved, setSaved] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +81,7 @@ export function MachinePage() {
     try {
       await run();
       await load();
+      setSaved((n) => n + 1);
       setMessage({ tone: 'success', text: done });
       return true;
     } catch (caught) {
@@ -252,6 +256,11 @@ export function MachinePage() {
                 {CONNECTIVITY_LABEL[m.connectivityMode] ?? m.connectivityMode}
               </Field>
               <Field label="Invoice or order reference">{shown(m.commercialRefs)}</Field>
+              {m.replaces && (
+                <Field label="Replaces">
+                  <Link to={`/machines/${m.replaces}`}>The earlier machine</Link>
+                </Field>
+              )}
             </SimpleGrid>
             {m.canChange && (
               <Group justify="flex-end">
@@ -263,6 +272,9 @@ export function MachinePage() {
           </Stack>
         </Panel>
       )}
+
+      <OwnershipPanel machine={m} act={act} busy={busy} reloadKey={saved} />
+      <DistributorPanel machine={m} act={act} busy={busy} />
 
       {editing === 'configuration' ? (
         <ConfigurationForm
@@ -307,6 +319,8 @@ export function MachinePage() {
         canManage={m.canChange}
         attachmentPath={(attachment) => `/machines/${m.id}/attachments/${attachment}`}
       />
+
+      <EndOfServicePanel machine={m} act={act} busy={busy} />
     </Stack>
   );
 }

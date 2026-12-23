@@ -19,6 +19,7 @@ import { CustomerPage } from './customers/CustomerPage';
 import { CustomersPage } from './customers/CustomersPage';
 import { MachinePage } from './machines/MachinePage';
 import { MachinesPage } from './machines/MachinesPage';
+import { ChangesToReviewPage } from './machines/OwnershipPanels';
 import { RegisterMachinePage } from './machines/RegisterMachinePage';
 import { CompanyProfilePage } from './organisation/CompanyProfilePage';
 import { ModulesPage } from './organisation/ModulesPage';
@@ -102,7 +103,8 @@ function SignedInLayout({ children }: { children: ReactNode }) {
     active:
       item.href === location.pathname ||
       (item.href === '/catalogue' && location.pathname.startsWith('/catalogue/')) ||
-      (item.href === '/machines' && /^\/machines\/(new|[0-9a-f-]{36})$/.test(location.pathname)) ||
+      (item.href === '/machines' &&
+        /^\/machines\/(new|changes-to-review|[0-9a-f-]{36})$/.test(location.pathname)) ||
       (item.href === '/customers' && location.pathname.startsWith('/customers/')) ||
       (item.href === '/people' && /^\/people\/[0-9a-f-]{36}$/.test(location.pathname)) ||
       (item.href === '/platform/tenants' &&
@@ -180,6 +182,7 @@ export function AppRoutes() {
       <Route path="/machines" element={tenant(<MachinesPage />)} />
       <Route path="/machines/approvals" element={tenant(<MachinesPage approvals />)} />
       <Route path="/machines/new" element={tenant(<RegisterMachinePage />)} />
+      <Route path="/machines/changes-to-review" element={tenant(<ChangesToReviewPage />)} />
       <Route path="/machines/:id" element={tenant(<MachinePage />)} />
       <Route path="/catalogue" element={tenant(<CataloguePage />)} />
       <Route path="/catalogue/models/:id" element={tenant(<ModelPage />)} />
