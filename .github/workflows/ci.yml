@@ -43,7 +43,11 @@ jobs:
 
       - name: Create temporary local secrets
         # Writes .env and docker/seaweedfs/s3.json with random values; prints names only.
-        run: pnpm setup:local
+        # SeaweedFS reads s3.json as its own user, not the runner's, so this throwaway copy is
+        # made readable to it. Docker Desktop on Windows does not need this.
+        run: |
+          pnpm setup:local
+          chmod 0644 docker/seaweedfs/s3.json
 
       - name: Start PostgreSQL, Redis and Mailpit
         # PostgreSQL is healthy only after the roles bootstrap has created machinecare_test and
