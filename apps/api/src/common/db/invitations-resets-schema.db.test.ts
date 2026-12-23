@@ -222,7 +222,7 @@ describe('D-072: invitation_details', () => {
     expect(await details(sha256(randomBytes(32)))).toEqual([]);
   });
 
-  it('only mc_auth may run it; mc_lookup reads only tenant id, name and status', async () => {
+  it('only mc_auth may run it; mc_lookup reads only tenant id, name, status (and from M2 the card’s phone and logo)', async () => {
     for (const pool of [db.app, db.platform, db.dispatch]) {
       await expect(
         pool.query('SELECT * FROM app.invitation_details($1)', [Buffer.alloc(32)]),
@@ -235,6 +235,13 @@ describe('D-072: invitation_details', () => {
        WHERE grantee = 'mc_lookup' AND table_schema = 'app' AND table_name = 'tenants' AND privilege_type = 'SELECT'
        ORDER BY column_name`,
     );
-    expect(rows.map((r) => r.column_name)).toEqual(['id', 'name', 'status']);
+    // M2 (D-077) adds service_phone and logo_file_id for public_machine_card.
+    expect(rows.map((r) => r.column_name)).toEqual([
+      'id',
+      'logo_file_id',
+      'name',
+      'service_phone',
+      'status',
+    ]);
   });
 });

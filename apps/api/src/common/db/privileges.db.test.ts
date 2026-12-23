@@ -44,6 +44,35 @@ const SECURITY_DEFINER_ALLOW_LIST = [
     grantees: ['mc_lookup', 'mc_platform'],
   },
   {
+    // M2 (D-077): the public card for an anonymous QR scan.
+    schema: 'app',
+    signature: 'public_machine_card(p_token_hash bytea)',
+    owner: 'mc_lookup',
+    config: ['search_path=pg_catalog, app, pg_temp'],
+    grantees: ['mc_app', 'mc_lookup'],
+  },
+  {
+    schema: 'app',
+    signature: 'qr_register(p_machine_id uuid, p_token_hash bytea, p_hint text, p_reason text)',
+    owner: 'mc_lookup',
+    config: ['search_path=pg_catalog, app, pg_temp'],
+    grantees: ['mc_app', 'mc_lookup'],
+  },
+  {
+    schema: 'app',
+    signature: 'qr_remove(p_machine_id uuid, p_reason text)',
+    owner: 'mc_lookup',
+    config: ['search_path=pg_catalog, app, pg_temp'],
+    grantees: ['mc_app', 'mc_lookup'],
+  },
+  {
+    schema: 'app',
+    signature: 'qr_resolve(p_token_hash bytea)',
+    owner: 'mc_lookup',
+    config: ['search_path=pg_catalog, app, pg_temp'],
+    grantees: ['mc_app', 'mc_lookup'],
+  },
+  {
     schema: 'app',
     signature: 'resolve_invitation(p_token_hash bytea)',
     owner: 'mc_lookup',

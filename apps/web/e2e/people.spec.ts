@@ -77,7 +77,9 @@ test('a tenant admin invites a distributor admin, who invites a distributor engi
   ).toBeVisible();
 
   // …and adds a distributor engineer: only distributor roles, no distributor choice.
+  // Search, so the person is found whatever page they would fall on (20 people per page).
   await page.getByRole('link', { name: 'People' }).click();
+  await page.getByLabel('Search').fill(distAdminName);
   await expect(page.locator(`[data-person="${distAdmin}"]`)).toBeVisible();
   await page.goto('/people/new');
   await expect(page.getByRole('heading', { level: 1, name: 'Add person' })).toBeVisible();
@@ -92,6 +94,7 @@ test('a tenant admin invites a distributor admin, who invites a distributor engi
   });
   expect(await linkFromMailpit(engineer, '/accept-invitation')).toContain('#token=');
   await page.getByRole('link', { name: 'People' }).click();
+  await page.getByLabel('Search').fill(engineerName);
   await expect(page.locator(`[data-person="${engineer}"]`)).toContainText('Invitation sent');
   await screenshots(page, 'people-list-distributor-admin');
   await page.getByRole('button', { name: 'Sign out' }).click();

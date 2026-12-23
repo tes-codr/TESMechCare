@@ -89,6 +89,22 @@ export async function insertAuthEmail(tx: Tx, e: NewAuthEmail): Promise<void> {
 const json = (value: unknown): string | null =>
   value === undefined ? null : JSON.stringify(value);
 
+/**
+ * Inserts the `operating_hours` reading parameter for a new tenant (M2, D-077), the only one
+ * mc_platform may insert (policy). mc_platform may set only some columns, so this leaves the
+ * rest (active, timestamps, version) to the database, as Prisma create() would not.
+ */
+export async function insertOperatingHoursParameter(
+  tx: Tx,
+  tenantId: string,
+  createdBy?: string,
+): Promise<void> {
+  await tx.$executeRaw`
+    INSERT INTO app.reading_parameters (tenant_id, code, name, unit, increasing, created_by)
+    VALUES (${tenantId}::uuid, 'operating_hours', 'Operating hours', 'h', true,
+            ${createdBy ?? null}::uuid)`;
+}
+
 /** Inserts an audit entry stamped with the database time (D-064) and returns its ID. */
 export async function insertAuditEntry(tx: Tx, e: NewAuditEntry): Promise<string> {
   const id = randomUUID();
