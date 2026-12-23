@@ -19,6 +19,7 @@ import type { Tx } from '../../common/db/prisma.js';
 import { withTenant } from '../../common/db/transactions.js';
 import { AppError } from '../../common/errors/app-error.js';
 import type { FilesService } from '../../common/files/files.service.js';
+import { writeMachineEvent } from './machine-events.js';
 import type { CatalogueService } from '../catalogue/catalogue.service.js';
 import type { CustomersService } from '../customers/customers.service.js';
 
@@ -37,12 +38,14 @@ import type { CustomersService } from '../customers/customers.service.js';
 //    (the servicing distributor, D-002); the tenant admin or a service manager approves it or
 //    rejects it with a reason (D-077). A rejected machine is kept, and its distributor may correct
 //    it and send it again. Only approved machines are used by later modules (usableMachine).
-//  - The site belongs to the owner or the operator (D-077); setting or removing the operator
-//    moves the site and the paying customer in the same update when the rules require it.
+//  - The site belongs to the owner or the operator (D-077). Corrections may move the machine
+//    between their sites; the owner, operator, payer and servicing distributor change only
+//    through the ownership endpoints (ownership.service.ts, M2-7). A retired or replaced
+//    machine is read-only.
 //  - Customers, sites and models are read through their modules' services. Every change is
 //    audited; registration, approval, rejection, sending again and documents go on the timeline.
 
-type Actor = { tenantId: string; userId: string; requestId: string };
+export type Actor = { tenantId: string; userId: string; requestId: string };
 
 interface MachineRow {
   id: string;
@@ -68,6 +71,8 @@ interface MachineRow {
   selling_distributor_id: string | null;
   created_by_distributor_id: string | null;
   servicing_distributor_id: string | null;
+  replaced_by_machine_id: string | null;
+  replaces_machine_id: string | null;
   created_at: Date;
   version: number;
 }
@@ -132,18 +137,20 @@ export class MachinesService {
   }
 
   /** A timeline entry (M2-8 shows them). The customer is the owner at the time (D-051). */
-  private async event(
+  private event(
     tx: Tx,
     actor: Actor,
     machine: { id: string; customer_id: string },
     kind: string,
     summary: string,
   ): Promise<void> {
-    await tx.$executeRaw`
-      INSERT INTO app.machine_activity_events (tenant_id, machine_id, customer_id, kind, source_type,
-                                               observed_at, actor_user_id, actor_kind, summary, created_by)
-      VALUES (${actor.tenantId}::uuid, ${machine.id}::uuid, ${machine.customer_id}::uuid, ${kind}, 'manual',
-              now(), ${actor.userId}::uuid, 'user', ${summary.slice(0, 500)}, ${actor.userId}::uuid)`;
+    return writeMachineEvent(
+      tx,
+      actor,
+      { id: machine.id, customerId: machine.customer_id },
+      kind,
+      summary,
+    );
   }
 
   private async load(tx: Tx, id: string, lock = false): Promise<MachineRow | undefined> {
@@ -160,6 +167,9 @@ export class MachinesService {
              m.created_by_distributor_id::text AS created_by_distributor_id,
              (SELECT l.distributor_id::text FROM app.machine_distributor_links l
               WHERE l.machine_id = m.id AND l.valid_to IS NULL) AS servicing_distributor_id,
+             m.replaced_by_machine_id::text AS replaced_by_machine_id,
+             (SELECT p.id::text FROM app.machines p WHERE p.replaced_by_machine_id = m.id LIMIT 1)
+               AS replaces_machine_id,
              m.created_at, m.version
       FROM app.machines m WHERE m.id = ${id}::uuid`;
     return rows[0];
@@ -178,6 +188,8 @@ export class MachinesService {
   /** Whether the caller may change this machine (machines.manage is checked by the endpoint). */
   private mayChange(scope: CallerScope, row: MachineRow): boolean {
     if (!hasPermission(scope.roles, 'machines.manage')) return false;
+    // A retired or replaced machine is read-only (M2-7 rule 7).
+    if (row.lifecycle_status === 'retired' || row.lifecycle_status === 'replaced') return false;
     if (scope.distributorId === null) return true;
     return (
       row.created_by_distributor_id === scope.distributorId &&
@@ -187,6 +199,12 @@ export class MachinesService {
 
   private async writable(tx: Tx, scope: CallerScope, id: string, lock = true) {
     const row = await this.visible(tx, scope, id, lock);
+    if (row.lifecycle_status === 'retired' || row.lifecycle_status === 'replaced') {
+      throw new AppError(
+        'CONFLICT',
+        `This machine is ${row.lifecycle_status} and can no longer be changed`,
+      );
+    }
     if (!this.mayChange(scope, row)) {
       throw new AppError(
         'PERMISSION_DENIED',
@@ -316,35 +334,50 @@ export class MachinesService {
         }
         return { id: input.id, created: false };
       }
-      const model = await this.catalogue.modelForMachine(tx, input.modelId);
-      if (!model.active) throw invalid('modelId', 'This model is no longer in the catalogue');
-      await this.checkCustomer(tx, scope, input.customerId, 'customerId');
-      const operator = input.operatorCustomerId ?? null;
-      if (operator !== null) await this.checkCustomer(tx, scope, operator, 'operatorCustomerId');
-      const place = await this.placement(
-        tx,
-        input.customerId,
-        operator,
-        input.siteId,
-        true,
-        input.payingCustomer,
-      );
-      const serial = input.serial ?? null;
-      await this.checkSerialFree(tx, scope, model.manufacturerId, serial, null);
-      // A distributor user's machine is linked to their own distributor, from the session, and
-      // waits for approval (4.2, D-077); staff choose the servicing distributor, if any.
-      const servicing =
-        scope.distributorId !== null ? scope.distributorId : (input.servicingDistributorId ?? null);
-      if (scope.distributorId === null) {
-        await this.checkDistributor(tx, servicing, 'servicingDistributorId');
-      }
-      await this.checkDistributor(tx, input.sellingDistributorId, 'sellingDistributorId');
-      const approval = scope.distributorId === null ? 'approved' : 'pending';
-      for (const c of input.components ?? []) {
-        if (c.componentId)
-          await this.catalogue.checkComponentOfModel(tx, c.componentId, input.modelId);
-      }
-      await tx.$executeRaw`
+      const { approvalStatus } = await this.insertMachine(tx, scope, actor, input);
+      return { id: input.id, created: true, approvalStatus };
+    });
+  }
+
+  /**
+   * Registers a machine inside the caller's transaction: registration (above) and Replace
+   * (M2-7), which registers the new machine and retires the old one together.
+   */
+  async insertMachine(
+    tx: Tx,
+    scope: CallerScope,
+    actor: Actor,
+    input: NewMachine,
+  ): Promise<{ approvalStatus: 'approved' | 'pending' }> {
+    const model = await this.catalogue.modelForMachine(tx, input.modelId);
+    if (!model.active) throw invalid('modelId', 'This model is no longer in the catalogue');
+    await this.checkCustomer(tx, scope, input.customerId, 'customerId');
+    const operator = input.operatorCustomerId ?? null;
+    if (operator !== null) await this.checkCustomer(tx, scope, operator, 'operatorCustomerId');
+    const place = await this.placement(
+      tx,
+      input.customerId,
+      operator,
+      input.siteId,
+      true,
+      input.payingCustomer,
+    );
+    const serial = input.serial ?? null;
+    await this.checkSerialFree(tx, scope, model.manufacturerId, serial, null);
+    // A distributor user's machine is linked to their own distributor, from the session, and
+    // waits for approval (4.2, D-077); staff choose the servicing distributor, if any.
+    const servicing =
+      scope.distributorId !== null ? scope.distributorId : (input.servicingDistributorId ?? null);
+    if (scope.distributorId === null) {
+      await this.checkDistributor(tx, servicing, 'servicingDistributorId');
+    }
+    await this.checkDistributor(tx, input.sellingDistributorId, 'sellingDistributorId');
+    const approval: 'approved' | 'pending' = scope.distributorId === null ? 'approved' : 'pending';
+    for (const c of input.components ?? []) {
+      if (c.componentId)
+        await this.catalogue.checkComponentOfModel(tx, c.componentId, input.modelId);
+    }
+    await tx.$executeRaw`
         INSERT INTO app.machines (id, tenant_id, manufacturer_id, model_id, serial_raw, serial_norm,
                                   serial_missing_reason, customer_id, operator_customer_id, paying_customer_id,
                                   site_id, site_customer_id, manufacture_date, delivery_date, installation_date,
@@ -359,48 +392,45 @@ export class MachinesService {
                 ${input.installationDate ?? null}::date, ${input.activationDate ?? null}::date,
                 ${approval}, ${input.connectivityMode ?? 'not_configured'}, ${input.commercialRefs ?? null},
                 ${input.sellingDistributorId ?? null}::uuid, ${scope.distributorId}::uuid, ${actor.userId}::uuid)`;
-      if (servicing !== null) {
-        await tx.$executeRaw`
+    if (servicing !== null) {
+      await tx.$executeRaw`
           INSERT INTO app.machine_distributor_links (tenant_id, machine_id, distributor_id, reason, created_by)
           VALUES (${actor.tenantId}::uuid, ${input.id}::uuid, ${servicing}::uuid, 'Registered', ${actor.userId}::uuid)`;
-      }
-      for (const entry of input.configuration ?? []) {
-        await tx.$executeRaw`
+    }
+    for (const entry of input.configuration ?? []) {
+      await tx.$executeRaw`
           INSERT INTO app.machine_configuration (tenant_id, machine_id, name, value, created_by)
           VALUES (${actor.tenantId}::uuid, ${input.id}::uuid, ${entry.name}, ${entry.value}, ${actor.userId}::uuid)`;
-      }
-      for (const c of input.components ?? []) await this.insertComponent(tx, actor, input.id, c);
-      await this.record(tx, actor, {
-        action: 'machine.create',
-        entityType: 'machine',
-        entityId: input.id,
-        after: {
-          model_id: input.modelId,
-          serial,
-          serial_missing_reason: serial === null ? (input.serialMissingReason ?? null) : null,
-          customer_id: input.customerId,
-          operator_customer_id: operator,
-          paying_customer_id: place.payingId,
-          site_id: input.siteId,
-          approval_status: approval,
-          servicing_distributor_id: servicing,
-          selling_distributor_id: input.sellingDistributorId ?? null,
-          created_by_distributor_id: scope.distributorId,
-          configuration: (input.configuration ?? []).map((e) => e.name),
-          components: (input.components ?? []).map((c) => c.name),
-        },
-      });
-      await this.event(
-        tx,
-        actor,
-        { id: input.id, customer_id: input.customerId },
-        'machine.registered',
-        approval === 'pending'
-          ? 'Registered by the distributor; waiting for approval'
-          : 'Registered',
-      );
-      return { id: input.id, created: true, approvalStatus: approval };
+    }
+    for (const c of input.components ?? []) await this.insertComponent(tx, actor, input.id, c);
+    await this.record(tx, actor, {
+      action: 'machine.create',
+      entityType: 'machine',
+      entityId: input.id,
+      after: {
+        model_id: input.modelId,
+        serial,
+        serial_missing_reason: serial === null ? (input.serialMissingReason ?? null) : null,
+        customer_id: input.customerId,
+        operator_customer_id: operator,
+        paying_customer_id: place.payingId,
+        site_id: input.siteId,
+        approval_status: approval,
+        servicing_distributor_id: servicing,
+        selling_distributor_id: input.sellingDistributorId ?? null,
+        created_by_distributor_id: scope.distributorId,
+        configuration: (input.configuration ?? []).map((e) => e.name),
+        components: (input.components ?? []).map((c) => c.name),
+      },
     });
+    await this.event(
+      tx,
+      actor,
+      { id: input.id, customer_id: input.customerId },
+      'machine.registered',
+      approval === 'pending' ? 'Registered by the distributor; waiting for approval' : 'Registered',
+    );
+    return { approvalStatus: approval };
   }
 
   // --- list and passport ----------------------------------------------------------------------
@@ -541,6 +571,14 @@ export class MachinesService {
         canApprove:
           hasPermission(scope.roles, 'machines.approve') && row.approval_status === 'pending',
         canResubmit: mayChange && row.approval_status === 'rejected',
+        // M2-7: owner, operator, payer and distributor changes, replace and retire.
+        canTransfer:
+          hasPermission(scope.roles, 'machines.transfer') &&
+          row.approval_status === 'approved' &&
+          row.lifecycle_status !== 'retired' &&
+          row.lifecycle_status !== 'replaced',
+        replacedBy: row.replaced_by_machine_id,
+        replaces: row.replaces_machine_id,
       };
     });
   }
@@ -573,27 +611,15 @@ export class MachinesService {
       if (serialChanged || manufacturerId !== row.manufacturer_id) {
         await this.checkSerialFree(tx, scope, manufacturerId, serial, id);
       }
-      // Point 7 of the approval (M2-6): the operator, the site and the payer move together.
-      const operator =
-        patch.operatorCustomerId !== undefined
-          ? patch.operatorCustomerId
-          : row.operator_customer_id;
-      const operatorChanged = operator !== row.operator_customer_id;
-      if (operatorChanged && operator !== null) {
-        await this.checkCustomer(tx, scope, operator, 'operatorCustomerId');
-      }
-      const payingWasOperator =
-        row.operator_customer_id !== null && row.paying_customer_id === row.operator_customer_id;
-      // The payer stays the operator only while that customer is still the operator (D-026).
-      const paying: 'owner' | 'operator' =
-        patch.payingCustomer ?? (payingWasOperator && !operatorChanged ? 'operator' : 'owner');
+      // Moving between sites of the current owner or operator (M2-7 answer 2). The owner,
+      // operator and payer change only through the ownership endpoints.
       const place = await this.placement(
         tx,
         row.customer_id,
-        operator,
+        row.operator_customer_id,
         patch.siteId ?? row.site_id,
         patch.siteId !== undefined,
-        paying,
+        row.paying_customer_id === row.customer_id ? 'owner' : 'operator',
       );
       if (patch.sellingDistributorId !== undefined) {
         await this.checkDistributor(tx, patch.sellingDistributorId, 'sellingDistributorId');
@@ -604,8 +630,6 @@ export class MachinesService {
         manufacturer_id: manufacturerId,
         serial_raw: serial,
         serial_missing_reason: missingReason,
-        operator_customer_id: operator,
-        paying_customer_id: place.payingId,
         site_id: patch.siteId ?? row.site_id,
         site_customer_id: place.siteCustomerId,
         manufacture_date: pick(patch.manufactureDate, day(row.manufacture_date)),
@@ -620,8 +644,6 @@ export class MachinesService {
         UPDATE app.machines SET model_id = ${next.model_id}::uuid, manufacturer_id = ${next.manufacturer_id}::uuid,
           serial_raw = ${next.serial_raw}, serial_norm = upper(regexp_replace(${next.serial_raw}::text, '\\s', '', 'g')),
           serial_missing_reason = ${next.serial_missing_reason},
-          operator_customer_id = ${next.operator_customer_id}::uuid,
-          paying_customer_id = ${next.paying_customer_id}::uuid,
           site_id = ${next.site_id}::uuid, site_customer_id = ${next.site_customer_id}::uuid,
           manufacture_date = ${next.manufacture_date}::date, delivery_date = ${next.delivery_date}::date,
           installation_date = ${next.installation_date}::date, activation_date = ${next.activation_date}::date,
@@ -634,8 +656,6 @@ export class MachinesService {
         manufacturer_id: row.manufacturer_id,
         serial_raw: row.serial_raw,
         serial_missing_reason: row.serial_missing_reason,
-        operator_customer_id: row.operator_customer_id,
-        paying_customer_id: row.paying_customer_id,
         site_id: row.site_id,
         manufacture_date: day(row.manufacture_date),
         delivery_date: day(row.delivery_date),
@@ -652,6 +672,9 @@ export class MachinesService {
         before,
         after: { ...next, site_customer_id: undefined },
       });
+      if (next.site_id !== row.site_id) {
+        await this.event(tx, actor, row, 'machine.relocated', 'Moved to another site');
+      }
       return { id, version: row.version + 1 };
     });
   }

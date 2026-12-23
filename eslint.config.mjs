@@ -101,6 +101,15 @@ const SHARED_NAMES = [
   'approvalSchema',
   'rejectionSchema',
   'machinesQuerySchema',
+  'transferSchema',
+  'operatorChangeSchema',
+  'payingCustomerSchema',
+  'distributorChangeSchema',
+  'replaceSchema',
+  'retireSchema',
+  'cancelChangeSchema',
+  'OWNERSHIP_CHANGE_STATUSES',
+  'ownershipChangesQuerySchema',
 ];
 const sharedCopyBan = [
   {

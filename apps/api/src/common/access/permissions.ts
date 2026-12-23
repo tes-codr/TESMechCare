@@ -68,6 +68,11 @@ export const PERMISSIONS = [
   'machines.manage',
   /** M2-6: approve or reject machines registered by a distributor (D-077). */
   'machines.approve',
+  /**
+   * M2-7: owner, operator, paying customer and distributor changes, replace and retire, and
+   * cancelling a waiting change. Tenant admin and service manager only; never distributors.
+   */
+  'machines.transfer',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -91,7 +96,13 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   management: STAFF_READ,
   // Service and contract managers keep customer records up to date (M2-4). Machines are
   // registered and approved by the tenant admin and service managers only (M2-6, D-077).
-  service_manager: [...STAFF_READ, 'customers.manage', 'machines.manage', 'machines.approve'],
+  service_manager: [
+    ...STAFF_READ,
+    'customers.manage',
+    'machines.manage',
+    'machines.approve',
+    'machines.transfer',
+  ],
   contract_manager: [...STAFF_READ, 'customers.manage'],
   // Engineers see only machines on their assigned work (4.2): none before M3.
   engineer: ['tenant.profile.view', 'catalogue.view', 'files.upload', 'machines.view'],

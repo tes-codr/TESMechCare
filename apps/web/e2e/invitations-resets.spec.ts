@@ -45,6 +45,7 @@ test('invite a new person, who joins, signs in, resets the password and signs in
   await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
   await addPerson(page, { name: 'Playwright Person', email: invitee, role: 'Management' });
   await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/sign-in$/); // signed out before the link opens (M2-3 CI race)
 
   // The person opens the invitation email.
   const invitation = await linkFromMailpit(invitee, '/accept-invitation');

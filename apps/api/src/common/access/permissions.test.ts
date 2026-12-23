@@ -72,7 +72,7 @@ describe('D-003 role-to-permission map', () => {
     ]);
   });
 
-  it('M2-6 (D-077, D-078): who may view, browse, register and approve machines', () => {
+  it('M2-6, M2-7 (D-077, D-078): who may view, browse, register, approve and transfer machines', () => {
     const holders = (permission: string) =>
       [...STAFF_ROLES, ...DISTRIBUTOR_ROLES].filter((role) => hasPermission([role], permission));
     expect(holders('machines.view').sort()).toEqual(
@@ -91,6 +91,8 @@ describe('D-003 role-to-permission map', () => {
       'tenant_admin',
     ]);
     expect(holders('machines.approve').sort()).toEqual(['service_manager', 'tenant_admin']);
+    // M2-7 rule 1: ownership changes, replace and retire; never distributors.
+    expect(holders('machines.transfer').sort()).toEqual(['service_manager', 'tenant_admin']);
   });
 
   it('lets only the right roles give each role', () => {

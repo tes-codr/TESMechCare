@@ -104,15 +104,17 @@ export const newMachineSchema = z
   });
 export type NewMachine = z.infer<typeof newMachineSchema>;
 
-/** Corrections to a machine. Owner and servicing distributor change through M2-7 actions. */
+/**
+ * Corrections to a machine, and moving it between sites of its current owner or operator. The
+ * owner, operator, paying customer and servicing distributor change only through the ownership
+ * endpoints (M2-7), so every change is in the ownership history.
+ */
 export const machinePatchSchema = z
   .object({
     version,
     modelId: z.uuid().optional(),
     ...serialChoice,
-    operatorCustomerId: z.uuid().nullable().optional(),
     siteId: z.uuid().optional(),
-    payingCustomer: z.enum(['owner', 'operator']).optional(),
     ...dates,
     connectivityMode: z.enum(CONNECTIVITY_MODES).optional(),
     commercialRefs: text(500).nullable().optional(),
@@ -135,6 +137,66 @@ export const configurationPutSchema = z
 export const approvalSchema = z.object({ version }).strict();
 export const rejectionSchema = z
   .object({ version, reason: required(500, 'Say why the machine is rejected') })
+  .strict();
+
+// --- ownership, distributor, replace and retire (M2-7, FR-MCH-003, FR-MCH-007, D-026, D-051) ---
+
+const reason = required(500, 'Give a reason');
+
+/** A future date means 00:00 on that date in the tenant's time zone; none means now. */
+const effectiveDate = date.nullable().optional();
+
+export const transferSchema = z
+  .object({
+    version,
+    toCustomerId: z.uuid(),
+    /** A site of the new owner; none keeps the current site, which must be the operator's. */
+    toSiteId: z.uuid().nullable().optional(),
+    effectiveDate,
+    reason,
+    /** Documents that stay visible to the new owner (kept_after_transfer). */
+    keepDocumentIds: z.array(z.uuid()).max(200).optional(),
+  })
+  .strict();
+
+export const operatorChangeSchema = z
+  .object({
+    version,
+    /** null removes the operator. */
+    operatorCustomerId: z.uuid().nullable(),
+    /** Needed when the current site would no longer belong to the owner or the operator. */
+    siteId: z.uuid().nullable().optional(),
+    effectiveDate,
+    reason,
+  })
+  .strict();
+
+export const payingCustomerSchema = z
+  .object({ version, payingCustomer: z.enum(['owner', 'operator']), reason })
+  .strict();
+
+export const distributorChangeSchema = z
+  .object({
+    version,
+    /** The new servicing distributor; null means the tenant's own team. */
+    distributorId: z.uuid().nullable(),
+    reason,
+  })
+  .strict();
+
+export const replaceSchema = z.object({ version, reason, machine: newMachineSchema }).strict();
+
+export const retireSchema = z.object({ version, retirementDate: date, reason }).strict();
+
+export const cancelChangeSchema = z.object({ version, reason }).strict();
+
+export const OWNERSHIP_CHANGE_STATUSES = ['waiting', 'needs_review'] as const;
+export const ownershipChangesQuerySchema = z
+  .object({
+    status: z.enum(OWNERSHIP_CHANGE_STATUSES).default('needs_review'),
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  })
   .strict();
 
 export const machinesQuerySchema = z

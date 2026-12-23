@@ -10,13 +10,22 @@ import { CustomersModule } from '../customers/customers.module.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { MachineComponentsController, MachinesController } from './machines.controller.js';
 import { MachinesService } from './machines.service.js';
+import { MachineOwnershipController, OwnershipChangesController } from './ownership.controller.js';
+import { OwnershipRules } from './ownership.rules.js';
+import { OwnershipService } from './ownership.service.js';
 
-// Machines (M2-6): registration, approval and the machine passport. Customers, sites and models
+// Machines (M2-6): registration, approval and the machine passport; ownership, distributor,
+// replace and retire (M2-7). Customers, sites and models
 // come through their modules' exported services; documents through the files service.
 
 @Module({
   imports: [CatalogueModule, CustomersModule, FilesModule],
-  controllers: [MachinesController, MachineComponentsController],
+  controllers: [
+    MachinesController,
+    MachineComponentsController,
+    MachineOwnershipController,
+    OwnershipChangesController,
+  ],
   providers: [
     {
       provide: MachinesService,
@@ -34,6 +43,16 @@ import { MachinesService } from './machines.service.js';
         CatalogueService,
         FilesService,
       ],
+    },
+    {
+      provide: OwnershipService,
+      useFactory: (
+        options: AuthServiceOptions,
+        audit: AuditService,
+        machines: MachinesService,
+        customers: CustomersService,
+      ) => new OwnershipService(options, audit, machines, customers, new OwnershipRules(audit)),
+      inject: [AUTH_SERVICE_OPTIONS, AuditService, MachinesService, CustomersService],
     },
   ],
   exports: [MachinesService],

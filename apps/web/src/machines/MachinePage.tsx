@@ -15,7 +15,7 @@ import {
   TextAreaField,
   TextField,
 } from '../components';
-import type { CustomerDetail, CustomerSummary } from '../customers/customers';
+import type { CustomerDetail } from '../customers/customers';
 import { DocumentsPanel } from '../files/DocumentsPanel';
 import { check } from '../forms/validate';
 import {
@@ -326,32 +326,23 @@ function DetailsForm({
     serial: m.serial ?? '',
     noSerial: m.serial === null,
     reason: m.serialMissingReason ?? '',
-    hasOperator: m.operator !== null,
-    operatorId: m.operator?.id ?? '',
     siteId: m.site.id,
-    paying: m.payingCustomer.kind,
     manufactureDate: m.manufactureDate ?? '',
     deliveryDate: m.deliveryDate ?? '',
     installationDate: m.installationDate ?? '',
     activationDate: m.activationDate ?? '',
     commercialRefs: m.commercialRefs ?? '',
   });
-  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
   const [sites, setSites] = useState<{ id: string; name: string; customer: string }[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set =
     <K extends keyof typeof form>(key: K) =>
     (value: (typeof form)[K]) =>
       setForm((f) => ({ ...f, [key]: value }));
-  const operatorId = form.hasOperator ? form.operatorId : '';
+  const operatorId = m.operator?.id ?? '';
 
-  useEffect(() => {
-    api<{ items: CustomerSummary[] }>('GET', '/customers?status=active&pageSize=100')
-      .then((r) => setCustomers(r.items.filter((c) => c.id !== m.owner.id)))
-      .catch(() => setCustomers([]));
-  }, [m.owner.id]);
-
-  // When the operator changes, the site list follows; a site that no longer fits is cleared.
+  // Sites of the current owner and operator: the machine moves between them here (M2-7: the
+  // owner, operator and payer change in the Ownership panel).
   useEffect(() => {
     const ids = [m.owner.id, operatorId].filter((c) => c !== '');
     Promise.all(ids.map((c) => api<CustomerDetail>('GET', `/customers/${c}`)))
@@ -379,9 +370,7 @@ function DetailsForm({
         serial: form.noSerial ? null : orNull(form.serial),
         serialMissingReason: form.noSerial ? orNull(form.reason) : null,
       }),
-      operatorCustomerId: operatorId === '' ? null : operatorId,
-      ...(form.siteId !== '' && { siteId: form.siteId }),
-      payingCustomer: operatorId === '' ? 'owner' : form.paying,
+      ...(form.siteId !== m.site.id && form.siteId !== '' && { siteId: form.siteId }),
       manufactureDate: orNull(form.manufactureDate),
       deliveryDate: orNull(form.deliveryDate),
       installationDate: orNull(form.installationDate),
@@ -426,37 +415,6 @@ function DetailsForm({
               description="Correcting a serial keeps the Machine ID."
               {...err('serial')}
             />
-          )}
-          <CheckboxField
-            label="Another customer operates it"
-            name="hasOperator"
-            checked={form.hasOperator}
-            onChange={set('hasOperator')}
-          />
-          {form.hasOperator && (
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <SelectField
-                label="Operator"
-                name="operatorCustomerId"
-                value={form.operatorId}
-                onChange={set('operatorId')}
-                options={[
-                  { value: '', label: 'Choose the operator' },
-                  ...customers.map((c) => ({ value: c.id, label: c.display_name })),
-                ]}
-                {...err('operatorCustomerId')}
-              />
-              <SelectField
-                label="Who pays for service"
-                name="payingCustomer"
-                value={form.paying}
-                onChange={(v) => set('paying')(v as 'owner' | 'operator')}
-                options={[
-                  { value: 'owner', label: 'The owner' },
-                  { value: 'operator', label: 'The operator' },
-                ]}
-              />
-            </SimpleGrid>
           )}
           <SelectField
             label="Site"

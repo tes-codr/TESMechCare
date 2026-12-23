@@ -580,18 +580,31 @@ describe('M2-6 approval (FR-INS-006 approval part, D-077)', () => {
   });
 });
 
+// M2-7 answer 2: the operator and payer change only through the ownership endpoints; these
+// M2-6 tests moved there with the same expectations.
 describe('M2-6 operator, site and paying customer (point 7, D-026, D-077)', () => {
-  it('point 7: setting the operator moves the site and the payer in one update', async () => {
+  it('point 7: setting the operator moves the site in the same update; the payer follows by choice', async () => {
     const operator = await newCustomer(shared.admin, 'Operator Co');
     const body = machineBody(shared);
     expect((await register(shared.admin, body)).status).toBe(201);
-    const set = await shared.admin.call('PATCH', `/machines/${body.id}`, {
+    const viaPatch = await shared.admin.call('PATCH', `/machines/${body.id}`, {
+      version: await version(shared.admin, body.id),
+      operatorCustomerId: operator.id,
+    });
+    expect(viaPatch.status).toBe(400);
+    const set = await shared.admin.call('POST', `/machines/${body.id}/operator`, {
       version: await version(shared.admin, body.id),
       operatorCustomerId: operator.id,
       siteId: operator.sites[1],
-      payingCustomer: 'operator',
+      reason: 'Leased to the operator',
     });
     expect(set.status, JSON.stringify(set.body)).toBe(200);
+    const payer = await shared.admin.call('POST', `/machines/${body.id}/paying-customer`, {
+      version: await version(shared.admin, body.id),
+      payingCustomer: 'operator',
+      reason: 'The operator pays for service',
+    });
+    expect(payer.status, JSON.stringify(payer.body)).toBe(200);
     const rows = await inTenant<{
       operator_customer_id: string;
       site_customer_id: string;
@@ -618,16 +631,18 @@ describe('M2-6 operator, site and paying customer (point 7, D-026, D-077)', () =
       payingCustomer: 'operator',
     });
     expect((await register(shared.admin, body)).status).toBe(201);
-    const withoutSite = await shared.admin.call('PATCH', `/machines/${body.id}`, {
+    const withoutSite = await shared.admin.call('POST', `/machines/${body.id}/operator`, {
       version: await version(shared.admin, body.id),
       operatorCustomerId: null,
+      reason: 'Lease ended',
     });
     expect(withoutSite.status).toBe(400);
     expect(JSON.stringify(withoutSite.body)).toContain('Choose its new site');
-    const removed = await shared.admin.call('PATCH', `/machines/${body.id}`, {
+    const removed = await shared.admin.call('POST', `/machines/${body.id}/operator`, {
       version: await version(shared.admin, body.id),
       operatorCustomerId: null,
       siteId: shared.customer.sites[1],
+      reason: 'Lease ended',
     });
     expect(removed.status, JSON.stringify(removed.body)).toBe(200);
     const rows = await inTenant<{

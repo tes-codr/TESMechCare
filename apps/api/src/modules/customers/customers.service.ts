@@ -18,6 +18,7 @@ import type { Tx } from '../../common/db/prisma.js';
 import { withTenant } from '../../common/db/transactions.js';
 import { normaliseEmail } from '../../common/email.js';
 import { AppError } from '../../common/errors/app-error.js';
+import { siteOf } from './customer-lookups.js';
 
 // Customers of a tenant (M2-4, FR-CUS-001 to FR-CUS-003, FR-CUS-005 V1 part, AC-001, AC-016):
 // customers with their sites, contacts, relationships and external IDs.
@@ -142,12 +143,8 @@ export class CustomersService {
   }
 
   /** The site's customer and status; NOT_FOUND if there is no such site. */
-  async siteOf(tx: Tx, siteId: string): Promise<{ customerId: string; status: string }> {
-    const rows = await tx.$queryRaw<{ customer_id: string; status: string }[]>`
-      SELECT customer_id::text AS customer_id, status FROM app.customer_sites WHERE id = ${siteId}::uuid`;
-    const row = rows[0];
-    if (!row) throw new AppError('NOT_FOUND', 'Site not found');
-    return { customerId: row.customer_id, status: row.status };
+  siteOf(tx: Tx, siteId: string): Promise<{ customerId: string; status: string }> {
+    return siteOf(tx, siteId);
   }
 
   /** Display names of customers and sites, by ID. */
