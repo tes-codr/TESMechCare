@@ -92,6 +92,55 @@ export class CatalogueService {
     return this.audit.record(tx, { ...actor, kind: 'user' }, change);
   }
 
+  // --- for other modules (machines), inside their transaction ---------------------------------
+
+  /** The model with its manufacturer; NOT_FOUND if there is no such model. */
+  async modelForMachine(
+    tx: Tx,
+    modelId: string,
+  ): Promise<{ manufacturerId: string; active: boolean }> {
+    const rows = await tx.$queryRaw<{ manufacturer_id: string; active: boolean }[]>`
+      SELECT manufacturer_id::text AS manufacturer_id, active FROM app.product_models
+      WHERE id = ${modelId}::uuid`;
+    const row = rows[0];
+    if (!row) throw new AppError('NOT_FOUND', 'Model not found');
+    return { manufacturerId: row.manufacturer_id, active: row.active };
+  }
+
+  /** NOT_FOUND unless the component belongs to the model. */
+  async checkComponentOfModel(tx: Tx, componentId: string, modelId: string): Promise<void> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM app.components
+      WHERE id = ${componentId}::uuid AND model_id = ${modelId}::uuid`;
+    if (!rows[0]) throw new AppError('NOT_FOUND', 'This component is not part of the model');
+  }
+
+  /** Model and manufacturer names, by model ID. */
+  async modelNames(tx: Tx, modelIds: string[]) {
+    const rows = await tx.$queryRaw<
+      { id: string; model: string; variant: string | null; manufacturer: string }[]
+    >`
+      SELECT p.id::text AS id, p.model, p.variant, m.name AS manufacturer
+      FROM app.product_models p JOIN app.manufacturers m ON m.id = p.manufacturer_id
+      WHERE p.id = ANY(${modelIds}::uuid[])`;
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        { model: r.variant ? `${r.model} ${r.variant}` : r.model, manufacturer: r.manufacturer },
+      ]),
+    );
+  }
+
+  /** Models whose name, variant, family or manufacturer contains the text (machine search). */
+  async matchingModelIds(tx: Tx, search: string): Promise<string[]> {
+    const pattern = `%${search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT p.id::text AS id FROM app.product_models p JOIN app.manufacturers m ON m.id = p.manufacturer_id
+      WHERE p.model ILIKE ${pattern} OR p.variant ILIKE ${pattern} OR p.family ILIKE ${pattern}
+         OR m.name ILIKE ${pattern} LIMIT 500`;
+    return rows.map((r) => r.id);
+  }
+
   // --- manufacturers --------------------------------------------------------------------------
 
   listManufacturers(auth: RequestAuth) {
