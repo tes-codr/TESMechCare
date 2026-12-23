@@ -2,6 +2,7 @@
 // (trade-off 12). One definition each; a lint rule refuses a second copy in apps/.
 
 export * from './audit.js';
+export * from './catalogue.js';
 export * from './modules.js';
 export * from './people.js';
 export * from './roles.js';

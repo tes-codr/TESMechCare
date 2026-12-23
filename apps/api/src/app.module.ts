@@ -7,6 +7,7 @@ import { HealthService } from './common/health/health.service.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
 import { SettingsModule } from './common/settings/settings.module.js';
 import { AuditListModule } from './modules/audit/audit-list.module.js';
+import { CatalogueModule } from './modules/catalogue/catalogue.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
 
 @Module({})
@@ -22,6 +23,7 @@ export class AppModule {
         AuthModule.register(options),
         PlatformModule,
         AuditListModule,
+        CatalogueModule,
       ],
       controllers: [HealthController],
       providers: [HealthService],

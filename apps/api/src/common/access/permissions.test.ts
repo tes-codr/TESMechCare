@@ -63,7 +63,8 @@ describe('D-003 role-to-permission map', () => {
 
   it('combines the permissions of several roles', () => {
     expect(permissionsOf(['engineer', 'distributor_admin'])).toContain('memberships.invite');
-    expect(permissionsOf(['engineer'])).toEqual(['tenant.profile.view']);
+    // M2-3: engineers also read the catalogue.
+    expect(permissionsOf(['engineer'])).toEqual(['tenant.profile.view', 'catalogue.view']);
   });
 
   it('lets only the right roles give each role', () => {

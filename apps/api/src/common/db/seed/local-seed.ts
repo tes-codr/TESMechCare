@@ -209,15 +209,22 @@ async function seedTenant(
         ON CONFLICT (tenant_id, module_code) DO NOTHING`;
     }
   });
-  await withTenant(
-    db.app,
-    tenant.id,
-    (tx) =>
-      tx.$executeRaw`
+  await withTenant(db.app, tenant.id, async (tx) => {
+    await tx.$executeRaw`
       INSERT INTO app.distributors (id, tenant_id, name)
       VALUES (${tenant.distributor.id}::uuid, ${tenant.id}::uuid, ${tenant.distributor.name})
-      ON CONFLICT (id) DO NOTHING`,
-  );
+      ON CONFLICT (id) DO NOTHING`;
+    // M2-3 (D-057): the own-brand manufacturer and operating hours, as for a new tenant.
+    await tx.$executeRaw`
+      INSERT INTO app.manufacturers (tenant_id, name, is_own_brand)
+      SELECT ${tenant.id}::uuid, ${tenant.name}, true
+      WHERE NOT EXISTS (SELECT 1 FROM app.manufacturers WHERE is_own_brand)
+      ON CONFLICT (tenant_id, name) DO NOTHING`;
+    await tx.$executeRaw`
+      INSERT INTO app.reading_parameters (tenant_id, code, name, unit, increasing)
+      VALUES (${tenant.id}::uuid, 'operating_hours', 'Operating hours', 'h', true)
+      ON CONFLICT (tenant_id, code, model_id) DO NOTHING`;
+  });
 }
 
 /** Creates the user and their password identity, or brings the password up to date. */

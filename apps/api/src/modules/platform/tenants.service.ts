@@ -11,6 +11,7 @@ import type { AuthServiceOptions } from '../../common/auth/auth.service.js';
 import { InvitationSendLimiter } from '../../common/auth/link-limiter.js';
 import { newToken } from '../../common/auth/tokens.js';
 import { isUniqueViolation } from '../../common/db/errors.js';
+import { insertOperatingHoursParameter } from '../../common/db/inserts.js';
 import type { Tx } from '../../common/db/prisma.js';
 import { withPlatformAdmin } from '../../common/db/transactions.js';
 import { normaliseEmail } from '../../common/email.js';
@@ -208,6 +209,11 @@ export class TenantsService {
         }
       }
       await tx.$executeRaw`INSERT INTO app.tenant_settings (tenant_id) VALUES (${input.id}::uuid)`;
+      // M2-3 (D-057): the own-brand manufacturer, named after the tenant, and operating hours.
+      await tx.$executeRaw`
+        INSERT INTO app.manufacturers (tenant_id, name, is_own_brand, created_by)
+        VALUES (${input.id}::uuid, ${input.name}, true, ${adminId}::uuid)`;
+      await insertOperatingHoursParameter(tx, input.id, adminId);
       await tx.$executeRaw`
         INSERT INTO app.tenant_file_controls (tenant_id) VALUES (${input.id}::uuid)`;
       for (const code of V1_MODULES) {

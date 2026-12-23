@@ -280,6 +280,10 @@ async function entityNames(tx: Tx, rows: AuditRow[]): Promise<Map<string, string
     UNION ALL SELECT id::text, name FROM app.distributors WHERE id = ANY(${ids}::uuid[])
     UNION ALL SELECT id::text, name FROM app.teams WHERE id = ANY(${ids}::uuid[])
     UNION ALL SELECT id::text, name FROM app.org_units WHERE id = ANY(${ids}::uuid[])
-    UNION ALL SELECT id::text, name FROM app.tenants WHERE id = ANY(${ids}::uuid[])`;
+    UNION ALL SELECT id::text, name FROM app.tenants WHERE id = ANY(${ids}::uuid[])
+    UNION ALL SELECT id::text, name FROM app.manufacturers WHERE id = ANY(${ids}::uuid[])
+    UNION ALL SELECT id::text, concat_ws(' ', family, model, variant) FROM app.product_models
+      WHERE id = ANY(${ids}::uuid[])
+    UNION ALL SELECT id::text, name FROM app.reading_parameters WHERE id = ANY(${ids}::uuid[])`;
   return new Map(found.map((f) => [f.id, f.name]));
 }

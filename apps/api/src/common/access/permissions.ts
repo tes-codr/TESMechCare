@@ -42,11 +42,15 @@ export const PERMISSIONS = [
   'org_units.view',
   'org_units.manage',
   'audit.view',
+  /** M2-3: manufacturers, models, components, reading parameters. */
+  'catalogue.view',
+  'catalogue.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 const STAFF_READ: readonly Permission[] = [
   'tenant.profile.view',
+  'catalogue.view',
   'tenant.settings.view',
   'tenant.modules.view',
   'memberships.view',
@@ -60,7 +64,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   management: STAFF_READ,
   service_manager: STAFF_READ,
   contract_manager: STAFF_READ,
-  engineer: ['tenant.profile.view'],
+  engineer: ['tenant.profile.view', 'catalogue.view'],
   // Within their own distributor only (AccessScope); never staff roles, never distributor_id.
   // Editable fields: display name, contact email, distributor roles and status (M1-11).
   distributor_admin: [
@@ -70,8 +74,10 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'memberships.edit',
     'memberships.suspend',
     'roles.assign_distributor',
+    'catalogue.view',
   ],
-  distributor_engineer: ['tenant.profile.view'],
+  // Catalogue read only for distributor users (M2-3).
+  distributor_engineer: ['tenant.profile.view', 'catalogue.view'],
 };
 
 type PermissionMap = Readonly<Record<string, readonly string[]>>;
