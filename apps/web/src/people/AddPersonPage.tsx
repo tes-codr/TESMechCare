@@ -1,10 +1,12 @@
 import { Group, Stack } from '@mantine/core';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { newPersonSchema } from '@machinecare/shared';
 import { api, describeError } from '../access/api';
 import { ENGINEER_ROLES, ROLE_LABEL, assignableRoles, isDistributorRole } from '../access/roles';
 import { useSession } from '../access/session';
 import { Button, Notice, PageHeader, Panel, SelectField, TextField } from '../components';
+import { check } from '../forms/validate';
 import { fieldErrors } from '../platform/tenants';
 import { DEFAULT_PHONE, type Distributor, myKind } from './people';
 
@@ -45,11 +47,18 @@ export function AddPersonPage() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     const phone = form.phone.trim() === '+91' || form.phone.trim() === '' ? '' : form.phone.trim();
+    const body = {
+      id,
+      name: form.name.trim(),
+      email: form.email.trim(),
+      ...(phone !== '' && { phone }),
+      roles: [form.role],
+      ...(needsDistributor && form.distributorId !== '' && { distributorId: form.distributorId }),
+    };
+    // The same schema the API uses, plus the two rules the API checks with the session.
+    const checked = check(newPersonSchema, body);
     const found = {
-      ...(form.name.trim() === '' && { name: 'Enter the person’s name' }),
-      ...(!/^\S+@\S+\.\S+$/.test(form.email.trim()) && {
-        email: 'Enter an email address, such as name@company.com',
-      }),
+      ...(checked.ok ? {} : checked.errors),
       ...(phoneRequired && phone === '' && { phone: 'Engineers need a mobile phone number' }),
       ...(needsDistributor &&
         form.distributorId === '' && { distributorId: 'Choose the distributor' }),
@@ -59,14 +68,7 @@ export function AddPersonPage() {
     if (Object.keys(found).length > 0) return;
     setBusy(true);
     try {
-      await api('POST', '/memberships', {
-        id,
-        name: form.name.trim(),
-        email: form.email.trim(),
-        ...(phone !== '' && { phone }),
-        roles: [form.role],
-        ...(needsDistributor && { distributorId: form.distributorId }),
-      });
+      await api('POST', '/memberships', body);
       void navigate(`/people/${id}`, {
         state: {
           notice: `${form.name.trim()} was added and the invitation was sent to ${form.email.trim()}.`,

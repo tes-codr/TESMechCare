@@ -1,6 +1,7 @@
 import { Group, SimpleGrid, Stack } from '@mantine/core';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { createTenantSchema } from '@machinecare/shared';
 import { api, describeError } from '../access/api';
 import {
   BodyText,
@@ -12,6 +13,7 @@ import {
   SelectField,
   TextField,
 } from '../components';
+import { check } from '../forms/validate';
 import { DATE_FORMAT_OPTIONS, V1_MODULE_OPTIONS, fieldErrors } from './tenants';
 
 // Create tenant (TES admin, M1-10 rule 1): the tenant, its modules and the first administrator,
@@ -56,33 +58,29 @@ export function CreateTenantPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const found = {
-      ...(form.name.trim().length < 2 && { name: 'Enter the company name' }),
-      ...(form.adminName.trim() === '' && { 'firstAdmin.name': 'Enter the person’s name' }),
-      ...(!/^\S+@\S+\.\S+$/.test(form.adminEmail.trim()) && {
-        'firstAdmin.email': 'Enter an email address, such as name@company.com',
-      }),
+    const body = {
+      id,
+      name: form.name.trim(),
+      ...(form.legalName.trim() !== '' && { legalName: form.legalName.trim() }),
+      timezone: form.timezone.trim(),
+      currency: form.currency.trim().toUpperCase(),
+      dateFormat: form.dateFormat,
+      ...(form.servicePhone.trim() !== '' && { servicePhone: form.servicePhone.trim() }),
+      modules: [...modules],
+      firstAdmin: {
+        name: form.adminName.trim(),
+        email: form.adminEmail.trim(),
+        ...(form.adminPhone.trim() !== '' && { phone: form.adminPhone.trim() }),
+      },
     };
-    setErrors(found);
+    // The same schema the API uses (@machinecare/shared).
+    const checked = check(createTenantSchema, body);
+    setErrors(checked.ok ? {} : checked.errors);
     setError(undefined);
-    if (Object.keys(found).length > 0) return;
+    if (!checked.ok) return;
     setBusy(true);
     try {
-      const result = await api<{ id: string; created: boolean }>('POST', '/platform/tenants', {
-        id,
-        name: form.name.trim(),
-        ...(form.legalName.trim() !== '' && { legalName: form.legalName.trim() }),
-        timezone: form.timezone.trim(),
-        currency: form.currency.trim().toUpperCase(),
-        dateFormat: form.dateFormat,
-        ...(form.servicePhone.trim() !== '' && { servicePhone: form.servicePhone.trim() }),
-        modules: [...modules],
-        firstAdmin: {
-          name: form.adminName.trim(),
-          email: form.adminEmail.trim(),
-          ...(form.adminPhone.trim() !== '' && { phone: form.adminPhone.trim() }),
-        },
-      });
+      const result = await api<{ id: string; created: boolean }>('POST', '/platform/tenants', body);
       void navigate(`/platform/tenants/${result.id}`, {
         state: {
           notice: `Tenant created. The invitation was sent to ${form.adminEmail.trim()}.`,

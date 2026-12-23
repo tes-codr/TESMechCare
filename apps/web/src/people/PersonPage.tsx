@@ -1,3 +1,5 @@
+import { personPatchSchema } from '@machinecare/shared';
+import { check } from '../forms/validate';
 import { Group, SimpleGrid, Stack } from '@mantine/core';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
@@ -54,14 +56,21 @@ function DetailsPanel({
   async function submit(event: FormEvent) {
     event.preventDefault();
     setMessage(undefined);
+    const body = {
+      version: person.version,
+      displayName: form.name.trim(),
+      contactEmail: form.email.trim(),
+      contactPhone: form.phone.trim() === '' ? null : form.phone.trim(),
+    };
+    // The same schema the API uses (@machinecare/shared).
+    const checked = check(personPatchSchema, body);
+    if (!checked.ok) {
+      setErrors(checked.errors);
+      return;
+    }
     setBusy(true);
     try {
-      const saved = await api<Person>('PATCH', `/memberships/${person.id}`, {
-        version: person.version,
-        displayName: form.name.trim(),
-        contactEmail: form.email.trim(),
-        contactPhone: form.phone.trim() === '' ? null : form.phone.trim(),
-      });
+      const saved = await api<Person>('PATCH', `/memberships/${person.id}`, body);
       setErrors({});
       onSaved(
         saved,

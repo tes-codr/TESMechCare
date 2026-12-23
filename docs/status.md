@@ -2,7 +2,7 @@
 
 ## In progress
 M1-1 to M1-4 done. The M1 migration `20261216120000_m1_platform` is frozen (D-062): every schema change is a new migration. CI runs on every push (https://github.com/tes-codr/TESMechCare, D-067). Inserts into `memberships` and `audit_log` go only through the db layer's insert functions (D-066).
-M0 done. **M1 done 18-Dec-2026** (all tasks M1-1 to M1-12 except M1-7 and M1-9, which moved to M6 by D-071; CI passed; done-when checked). Next: M2, planned in `docs/design/m2-plan.md` (approved, D-077): M2-1, then M2-2.
+M0 done. **M1 done 18-Dec-2026** (all tasks M1-1 to M1-12 except M1-7 and M1-9, which moved to M6 by D-071; CI passed; done-when checked). M2 started (plan approved, D-077): M2-1 built 18-Dec-2026 (shared schemas in `packages/shared`, built to `dist`; API and web import `@machinecare/shared`; web forms check with the same schemas; lint refuses a second copy). Next: M2-2.
 
 ## Milestones
 | Milestone | Scope | Done when |
@@ -131,6 +131,4 @@ Built first in M6, in this order (M1-7, M1-9, M1-8b), before any production use 
 - A tenant admin cannot correct a person's **sign-in** email. `memberships.contact_email` is only the contact address; the sign-in email is `users.email` and changes only through email change (M1-8b, M6). Until then, if someone signed up with the wrong address, the admin suspends that membership and invites the right address. The email on My account is read-only. In M1-11 the field is labelled "Contact email" for active members, with a note that it does not change sign-in.
 - `bullmq` 6.7.15 depends on `node-abort-controller` 3.1.1, which is marked deprecated. It is a transitive dependency; check again when `bullmq` is next updated.
 - A first-admin re-send that is refused because the tenant already has an active administrator still counts against the 5-per-hour limit: `mc_platform` cannot read memberships, so this is only known inside `platform_invite_first_admin` (D-073). Suspended tenants are checked first and do not count.
-- The create-tenant and company-profile screens validate time zone, currency and locale only on the server; the shared schemas move to `packages/shared` later (see the next item).
 - A TES admin's read of a tenant audit returns the latest 1000 entries (the limit of `platform_read_tenant_audit`); the screen then says "Showing the latest 1000 entries". Date parameters for the function are planned in M3 (schema change, SQL shown first).
-- The settings schemas (M1-5 c) live in `apps/api/src/common/settings/schemas.ts`, not `packages/shared` as architecture 3.3 says. `packages/shared` is TypeScript source with imports that have no file extension, which the compiled API cannot load. Move the schemas when the settings screens arrive (M1-10, M1-11) and the shared package is given a build or `.js` import paths.

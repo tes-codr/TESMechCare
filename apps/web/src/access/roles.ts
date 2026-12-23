@@ -1,14 +1,9 @@
 // Role names in plain words, and which roles a person's permissions let them give. The API
 // decides who may give which role (canAssignRole); this only chooses what the forms offer.
 
-export const STAFF_ROLES = [
-  'tenant_admin',
-  'management',
-  'service_manager',
-  'contract_manager',
-  'engineer',
-] as const;
-export const DISTRIBUTOR_ROLES = ['distributor_admin', 'distributor_engineer'] as const;
+import { DISTRIBUTOR_ROLES, STAFF_ROLES } from '@machinecare/shared';
+
+export { DISTRIBUTOR_ROLES, STAFF_ROLES };
 
 export const ROLE_LABEL: Record<string, string> = {
   tenant_admin: 'Administrator',

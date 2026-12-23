@@ -26,7 +26,7 @@ import {
   profilePatchSchema,
   settingsPatchSchema,
   statusChangeSchema,
-} from './tenant-schemas.js';
+} from '@machinecare/shared';
 import { TenantAdminService } from './tenant-admin.service.js';
 import { TenantsService } from './tenants.service.js';
 

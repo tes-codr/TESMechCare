@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ROLES } from '../../common/access/permissions.js';
-import { contactPhone } from './tenant-schemas.js';
+import { ROLES } from './roles.js';
+import { contactPhone } from './tenants.js';
 
 // Input for the people, distributor, team and org-unit endpoints (M1-11). Strict objects: an
 // unknown field, such as a tenant or status sent where it is not allowed, is refused.

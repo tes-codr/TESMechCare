@@ -22,7 +22,7 @@ import {
   targetInScope,
   tenantAccess,
 } from './membership-scope.js';
-import type { NewPerson, PeopleQuery, PersonPatch } from './people-schemas.js';
+import type { NewPerson, PeopleQuery, PersonPatch } from '@machinecare/shared';
 
 // People in a tenant (M1-11, FR-PLT-002, BRD 5, D-068, D-072): staff and distributor
 // memberships, their roles and status. Rules, numbered as in the M1-11 instructions:

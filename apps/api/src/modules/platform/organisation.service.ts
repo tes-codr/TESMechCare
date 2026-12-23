@@ -13,7 +13,7 @@ import type {
   orgUnitPatchSchema,
   teamMembersSchema,
   teamPatchSchema,
-} from './people-schemas.js';
+} from '@machinecare/shared';
 
 // Distributors, teams and org units of a tenant (M1-11, BRD 5, D-002). Only the tenant admin
 // creates or edits them (permissions distributors.manage, teams.manage, org_units.manage,

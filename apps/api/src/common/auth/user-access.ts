@@ -1,6 +1,6 @@
 import type { DbClient, Tx } from '../db/prisma.js';
 import { withSignIn, withTenant } from '../db/transactions.js';
-import { type PlatformSettings, platformSettingsSchema } from '../settings/schemas.js';
+import { type PlatformSettings, platformSettingsSchema } from '@machinecare/shared';
 
 // What a user may do right now, read from the database on every request and at sign-in
 // (rule 4, D-068 7): the user's status, whether they are a TES admin, and their active

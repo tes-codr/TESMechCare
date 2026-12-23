@@ -18,7 +18,8 @@ import {
 } from '../../common/access/require-permission.js';
 import type { RequestAuth } from '../../common/auth/auth.service.js';
 import { AppError } from '../../common/errors/app-error.js';
-import { AuditListService, auditQuerySchema, tenantAuditReadSchema } from './audit-list.service.js';
+import { auditQuerySchema, tenantAuditReadSchema } from '@machinecare/shared';
+import { AuditListService } from './audit-list.service.js';
 
 // Audit list endpoints (M1-12, architecture 5). Read only: there is no endpoint that edits,
 // deletes or exports audit entries. The tenant list needs a tenant session with audit.view;
