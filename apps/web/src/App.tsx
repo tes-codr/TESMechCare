@@ -14,6 +14,9 @@ import { PlatformAuditPage } from './audit/PlatformAuditPage';
 import { CataloguePage } from './catalogue/CataloguePage';
 import { ModelPage } from './catalogue/ModelPage';
 import { AppLayout, BodyText, Button, PageHeader } from './components';
+import { AddCustomerPage } from './customers/AddCustomerPage';
+import { CustomerPage } from './customers/CustomerPage';
+import { CustomersPage } from './customers/CustomersPage';
 import { CompanyProfilePage } from './organisation/CompanyProfilePage';
 import { ModulesPage } from './organisation/ModulesPage';
 import { OrganisationSettingsPage } from './organisation/OrganisationSettingsPage';
@@ -59,6 +62,9 @@ function SignedInLayout({ children }: { children: ReactNode }) {
         ]
       : [
           { label: 'Home', href: '/' },
+          ...(can('customers.view') && me.modules.includes('CUSTOMER')
+            ? [{ label: 'Customers', href: '/customers' }]
+            : []),
           ...(can('memberships.view') ? [{ label: 'People', href: '/people' }] : []),
           // Part of Machine Registry: shown only when that module is on (the API checks too).
           ...(can('catalogue.view') && me.modules.includes('REGISTRY')
@@ -87,6 +93,7 @@ function SignedInLayout({ children }: { children: ReactNode }) {
     active:
       item.href === location.pathname ||
       (item.href === '/catalogue' && location.pathname.startsWith('/catalogue/')) ||
+      (item.href === '/customers' && location.pathname.startsWith('/customers/')) ||
       (item.href === '/people' && /^\/people\/[0-9a-f-]{36}$/.test(location.pathname)) ||
       (item.href === '/platform/tenants' &&
         /^\/platform\/tenants\/[0-9a-f-]{36}$/.test(location.pathname)),
@@ -157,6 +164,9 @@ export function AppRoutes() {
       <Route path="/platform/settings" element={platform(<PlatformSettingsPage />)} />
       <Route path="/platform/audit" element={platform(<PlatformAuditPage />)} />
       <Route path="/audit" element={tenant(<AuditLogPage />)} />
+      <Route path="/customers" element={tenant(<CustomersPage />)} />
+      <Route path="/customers/new" element={tenant(<AddCustomerPage />)} />
+      <Route path="/customers/:id" element={tenant(<CustomerPage />)} />
       <Route path="/catalogue" element={tenant(<CataloguePage />)} />
       <Route path="/catalogue/models/:id" element={tenant(<ModelPage />)} />
       <Route path="/people" element={tenant(<PeoplePage />)} />

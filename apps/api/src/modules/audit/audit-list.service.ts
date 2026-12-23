@@ -281,6 +281,7 @@ async function entityNames(tx: Tx, rows: AuditRow[]): Promise<Map<string, string
     UNION ALL SELECT id::text, name FROM app.teams WHERE id = ANY(${ids}::uuid[])
     UNION ALL SELECT id::text, name FROM app.org_units WHERE id = ANY(${ids}::uuid[])
     UNION ALL SELECT id::text, name FROM app.tenants WHERE id = ANY(${ids}::uuid[])
+    UNION ALL SELECT id::text, display_name FROM app.customers WHERE id = ANY(${ids}::uuid[])
     UNION ALL SELECT id::text, name FROM app.manufacturers WHERE id = ANY(${ids}::uuid[])
     UNION ALL SELECT id::text, concat_ws(' ', family, model, variant) FROM app.product_models
       WHERE id = ANY(${ids}::uuid[])

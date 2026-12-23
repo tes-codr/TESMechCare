@@ -69,6 +69,19 @@ const SHARED_NAMES = [
   'readingParameterPatchSchema',
   'modelsQuerySchema',
   'READING_CODE',
+  'gstin',
+  'addressSchema',
+  'communicationPrefsSchema',
+  'newSiteSchema',
+  'sitePatchSchema',
+  'newContactSchema',
+  'contactPatchSchema',
+  'newCustomerSchema',
+  'customerPatchSchema',
+  'RELATIONSHIP_KINDS',
+  'newRelationshipSchema',
+  'externalIdSchema',
+  'customersQuerySchema',
 ];
 const sharedCopyBan = [
   {
