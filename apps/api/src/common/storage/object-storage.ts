@@ -143,10 +143,21 @@ export class ObjectStorage {
 
   /** Local, test and CI only: creates the bucket if it is missing. Servers have it made once (M2-13). */
   async ensureBucket(): Promise<void> {
+    if (await this.bucketExists()) return;
+    try {
+      await this.internal.send(new CreateBucketCommand({ Bucket: this.config.bucket }));
+    } catch (error) {
+      // Database test files start together; on an empty store another one may have made it.
+      if (!(await this.bucketExists())) throw error;
+    }
+  }
+
+  private async bucketExists(): Promise<boolean> {
     try {
       await this.internal.send(new HeadBucketCommand({ Bucket: this.config.bucket }));
+      return true;
     } catch {
-      await this.internal.send(new CreateBucketCommand({ Bucket: this.config.bucket }));
+      return false;
     }
   }
 }
