@@ -34,6 +34,14 @@ export const tenantSettingsSchema = z.object({
   engineerHistoryDays: days(3_650).default(90),
   /** How long an invitation link works; the tenant admin may change it (D-072). */
   invitationLinkDays: z.int().min(1).max(14).default(7),
+  /** Upload size limits in MB per type (architecture 7.1, M2-5). */
+  fileLimits: z
+    .object({
+      imageMb: z.int().min(1).max(50),
+      pdfMb: z.int().min(1).max(50),
+      csvMb: z.int().min(1).max(50),
+    })
+    .default({ imageMb: 10, pdfMb: 25, csvMb: 20 }),
 });
 export type TenantSettings = z.infer<typeof tenantSettingsSchema>;
 export const tenantSettingsPatchSchema = patchSchemaOf(tenantSettingsSchema);

@@ -4,6 +4,7 @@
 export * from './audit.js';
 export * from './catalogue.js';
 export * from './customers.js';
+export * from './files.js';
 export * from './modules.js';
 export * from './people.js';
 export * from './roles.js';

@@ -18,6 +18,12 @@ export { DISTRIBUTOR_ROLES, ROLES, STAFF_ROLES, type Role };
  */
 export const ADMIN_ROLE: Role = 'tenant_admin';
 
+/**
+ * Field staff: files they upload are labelled `engineer` (files.uploader_kind). A label on the
+ * data, not a permission check.
+ */
+export const ENGINEER_ROLE: Role = 'engineer';
+
 export const PERMISSIONS = [
   'tenant.profile.view',
   'tenant.profile.edit',
@@ -48,6 +54,8 @@ export const PERMISSIONS = [
   /** M2-4: customers, sites, contacts, relationships and external IDs. */
   'customers.view',
   'customers.manage',
+  /** M2-5: upload files (attach them where the person may change the record). Customers from M5. */
+  'files.upload',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -55,6 +63,7 @@ const STAFF_READ: readonly Permission[] = [
   'tenant.profile.view',
   'catalogue.view',
   'customers.view',
+  'files.upload',
   'tenant.settings.view',
   'tenant.modules.view',
   'memberships.view',
@@ -69,7 +78,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   // Service and contract managers keep customer records up to date (M2-4).
   service_manager: [...STAFF_READ, 'customers.manage'],
   contract_manager: [...STAFF_READ, 'customers.manage'],
-  engineer: ['tenant.profile.view', 'catalogue.view'],
+  engineer: ['tenant.profile.view', 'catalogue.view', 'files.upload'],
   // Within their own distributor only (AccessScope); never staff roles, never distributor_id.
   // Editable fields: display name, contact email, distributor roles and status (M1-11).
   distributor_admin: [
@@ -83,9 +92,10 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     // Within their scope: customers they created, and those of their linked machines (4.2).
     'customers.view',
     'customers.manage',
+    'files.upload',
   ],
   // Catalogue read only for distributor users (M2-3).
-  distributor_engineer: ['tenant.profile.view', 'catalogue.view'],
+  distributor_engineer: ['tenant.profile.view', 'catalogue.view', 'files.upload'],
 };
 
 type PermissionMap = Readonly<Record<string, readonly string[]>>;

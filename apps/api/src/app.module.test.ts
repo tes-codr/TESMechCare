@@ -15,6 +15,7 @@ import { AuditService } from './common/audit/audit.service.js';
 import { AuthEmailKeyring } from './common/auth-email/keyring.js';
 import { AuthService } from './common/auth/auth.service.js';
 import { createDbClient } from './common/db/prisma.js';
+import { ObjectStorage } from './common/storage/object-storage.js';
 import { HealthController } from './common/health/health.controller.js';
 import { HealthService } from './common/health/health.service.js';
 import { IdempotencyService } from './common/idempotency/idempotency.service.js';
@@ -28,6 +29,16 @@ const appModule = () =>
     app: unusedDb(),
     auth: unusedDb(),
     platform: unusedDb(),
+    storage: new ObjectStorage({
+      endpoint: 'http://127.0.0.1:1',
+      publicEndpoint: 'http://127.0.0.1:1',
+      region: 'ap-south-1',
+      bucket: 'unused',
+      accessKeyId: 'unused',
+      secretAccessKey: 'unused',
+      forcePathStyle: true,
+      linkSeconds: 60,
+    }),
     config: {
       appEnv: 'test',
       appOrigin: 'http://localhost:5173',

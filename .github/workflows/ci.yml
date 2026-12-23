@@ -48,7 +48,7 @@ jobs:
       - name: Start PostgreSQL, Redis and Mailpit
         # PostgreSQL is healthy only after the roles bootstrap has created machinecare_test and
         # machinecare_shadow. Mailpit receives the auth emails in the end-to-end test (D-069).
-        run: docker compose up -d --wait postgres redis mailpit
+        run: docker compose up -d --wait postgres redis mailpit seaweedfs
 
       - name: Apply migrations
         run: |

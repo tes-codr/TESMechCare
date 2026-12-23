@@ -20,6 +20,8 @@
     "migrate:diff": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script --exit-code"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1195.0",
+    "@aws-sdk/s3-request-presigner": "3.1195.0",
     "@machinecare/shared": "workspace:*",
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
@@ -28,6 +30,7 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "bullmq": "6.7.15",
+    "file-type": "22.4.0",
     "ioredis": "6.2.0",
     "nodemailer": "10.6.7",
     "pg": "8.23.1",

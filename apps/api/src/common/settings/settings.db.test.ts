@@ -54,7 +54,11 @@ describe('tenant settings (M1-5 c)', () => {
       settings.getTenantSettings(tx, f.tenantA),
     );
     expect(result).toEqual({
-      settings: { engineerHistoryDays: 90, invitationLinkDays: 7 },
+      settings: {
+        engineerHistoryDays: 90,
+        invitationLinkDays: 7,
+        fileLimits: { imageMb: 10, pdfMb: 25, csvMb: 20 }, // M2-5
+      },
       version: 1,
     });
   });
@@ -75,7 +79,11 @@ describe('tenant settings (M1-5 c)', () => {
       return result;
     });
     expect(updated).toEqual({
-      settings: { engineerHistoryDays: 120, invitationLinkDays: 7 },
+      settings: {
+        engineerHistoryDays: 120,
+        invitationLinkDays: 7,
+        fileLimits: { imageMb: 10, pdfMb: 25, csvMb: 20 },
+      },
       version: 2,
     });
     const stored = await withTenant(app, f.tenantA, (tx) =>

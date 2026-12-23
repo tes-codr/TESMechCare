@@ -5,6 +5,7 @@ import type { RequestAccess } from '../access/require-permission.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { AppConfig } from '../config/app-config.js';
 import type { DbClient } from '../db/prisma.js';
+import type { ObjectStorage } from '../storage/object-storage.js';
 import { withTenant } from '../db/transactions.js';
 import { normaliseEmail } from '../email.js';
 import { AppError } from '../errors/app-error.js';
@@ -50,6 +51,8 @@ export interface AuthServiceOptions {
   auth: DbClient;
   /** mc_platform: used only by the platform module's TES admin services. */
   platform: DbClient;
+  /** The storage service (SeaweedFS through standard S3 calls, M2-5). */
+  storage: ObjectStorage;
   config: AppConfig;
   redis: Redis | null;
   pwnedPasswordsUrl: string;

@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { api, describeError } from '../access/api';
 import { useSession } from '../access/session';
 import { BodyText, Button, Notice, PageHeader, Panel, StatusBadge, TextField } from '../components';
+import { DocumentsPanel } from '../files/DocumentsPanel';
 import { check } from '../forms/validate';
 import { type Component, type Model, modelName } from './catalogue';
 
@@ -177,6 +178,7 @@ export function ModelPage() {
           </form>
         )}
       </Panel>
+      <DocumentsPanel ownerPath={`/models/${model.id}`} canManage={canManage} />
       {canManage && (
         <Panel title="Name">
           <SimpleGrid cols={{ base: 1, sm: 3 }}>

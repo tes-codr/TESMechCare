@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
+import { FilesModule } from '../../common/files/files.module.js';
 import { AuditService } from '../../common/audit/audit.service.js';
 import { AUTH_SERVICE_OPTIONS } from '../../common/auth/auth.module.js';
 import type { AuthServiceOptions } from '../../common/auth/auth.service.js';
 import {
+  AttachmentsController,
   ComponentsController,
   ManufacturersController,
   ModelsController,
@@ -13,11 +15,13 @@ import { CatalogueService } from './catalogue.service.js';
 // The catalogue (M2-3): manufacturers, product models and components, reading parameters.
 
 @Module({
+  imports: [FilesModule],
   controllers: [
     ManufacturersController,
     ModelsController,
     ComponentsController,
     ReadingParametersController,
+    AttachmentsController,
   ],
   providers: [
     {

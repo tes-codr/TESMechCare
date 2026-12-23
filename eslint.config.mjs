@@ -82,6 +82,11 @@ const SHARED_NAMES = [
   'newRelationshipSchema',
   'externalIdSchema',
   'customersQuerySchema',
+  'UPLOAD_TYPES',
+  'newUploadSchema',
+  'ATTACHMENT_CATEGORIES',
+  'newAttachmentSchema',
+  'attachmentPatchSchema',
 ];
 const sharedCopyBan = [
   {
@@ -139,10 +144,35 @@ export default tseslint.config(
               group: ['@prisma/client', '@prisma/client/*', '@prisma/adapter-pg', 'pg'],
               message: 'Database drivers are only used in src/common/db (OD-18).',
             },
+            {
+              group: ['@aws-sdk/*'],
+              message: 'Use ObjectStorage in src/common/storage, the only storage service (M2-5).',
+            },
           ],
         },
       ],
       'no-restricted-syntax': ['error', ...prismaInsertBan, ...sharedCopyBan],
+    },
+  },
+  {
+    // The storage service is the one place that uses the AWS SDK (M2-5); the database bans stay.
+    files: ['apps/api/src/common/storage/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/generated/prisma', '**/generated/prisma/*'],
+              message: 'Use the db layer in src/common/db (OD-18).',
+            },
+            {
+              group: ['@prisma/client', '@prisma/client/*', '@prisma/adapter-pg', 'pg'],
+              message: 'Database drivers are only used in src/common/db (OD-18).',
+            },
+          ],
+        },
+      ],
     },
   },
   {
