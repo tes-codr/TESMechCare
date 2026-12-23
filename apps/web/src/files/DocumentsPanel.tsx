@@ -8,7 +8,7 @@ import { ACCEPT, openFile, uploadFile } from './upload';
 // Documents of a record (M2-5): manuals, drawings, certificates and photos, each labelled with
 // its scan state ("Not scanned yet" until M5). Uploading sends the file straight to the file
 // host, then attaches it. Removing hides a document; nothing is deleted. Used on the Model page
-// now, and on the Machine page from M2-6.
+// and the Machine page (M2-6).
 
 interface Doc {
   id: string;
@@ -41,9 +41,12 @@ type Message = { tone: 'success' | 'error'; text: string } | undefined;
 export function DocumentsPanel({
   ownerPath,
   canManage,
+  attachmentPath = (id) => `/attachments/${id}`,
 }: {
   ownerPath: string;
   canManage: boolean;
+  /** Where one document is changed or removed; model documents use /attachments/{id}. */
+  attachmentPath?: (id: string) => string;
 }) {
   const [docs, setDocs] = useState<Doc[] | undefined>();
   const [file, setFile] = useState<File | undefined>();
@@ -112,7 +115,7 @@ export function DocumentsPanel({
     setBusy(`remove-${doc.id}`);
     setMessage(undefined);
     try {
-      await api('PATCH', `/attachments/${doc.id}`, { version: doc.version, removed: true });
+      await api('PATCH', attachmentPath(doc.id), { version: doc.version, removed: true });
       await load();
       setMessage({ tone: 'success', text: `${doc.title} removed.` });
     } catch (caught) {

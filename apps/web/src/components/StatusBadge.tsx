@@ -25,6 +25,13 @@ export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
   suspended: { label: 'Suspended', tone: 'warning' },
   inactive: { label: 'Inactive', tone: 'neutral' },
   deactivated: { label: 'Deactivated', tone: 'neutral' },
+  // Machines (M2-6): approval, then life cycle.
+  pending: { label: 'Waiting for approval', tone: 'warning' },
+  rejected: { label: 'Rejected', tone: 'danger' },
+  registered: { label: 'Registered', tone: 'info' },
+  installed: { label: 'Installed', tone: 'info' },
+  retired: { label: 'Retired', tone: 'neutral' },
+  replaced: { label: 'Replaced', tone: 'neutral' },
 };
 
 export function StatusBadge({ status }: { status: string }) {
