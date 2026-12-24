@@ -8,6 +8,7 @@ export * from './files.js';
 export * from './machines.js';
 export * from './modules.js';
 export * from './people.js';
+export * from './readings.js';
 export * from './roles.js';
 export { normaliseSerial } from './serial.js';
 export * from './settings.js';

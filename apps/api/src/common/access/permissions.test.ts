@@ -69,6 +69,7 @@ describe('D-003 role-to-permission map', () => {
       'catalogue.view',
       'files.upload',
       'machines.view',
+      'readings.record',
     ]);
   });
 
@@ -93,6 +94,13 @@ describe('D-003 role-to-permission map', () => {
     expect(holders('machines.approve').sort()).toEqual(['service_manager', 'tenant_admin']);
     // M2-7 rule 1: ownership changes, replace and retire; never distributors.
     expect(holders('machines.transfer').sort()).toEqual(['service_manager', 'tenant_admin']);
+    // M2-8 rule 3: reviewers; engineers record readings but have no machines until M3.
+    expect(holders('readings.review').sort()).toEqual(['service_manager', 'tenant_admin']);
+    expect(holders('readings.record').sort()).toEqual([
+      'engineer',
+      'service_manager',
+      'tenant_admin',
+    ]);
   });
 
   it('lets only the right roles give each role', () => {

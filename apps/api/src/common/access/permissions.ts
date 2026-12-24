@@ -73,6 +73,13 @@ export const PERMISSIONS = [
    * cancelling a waiting change. Tenant admin and service manager only; never distributors.
    */
   'machines.transfer',
+  /**
+   * M2-8: record readings on machines in scope. Engineers hold it, but have no machines in scope
+   * until work orders (M3), so in M2 staff record readings.
+   */
+  'readings.record',
+  /** M2-8: accept or reject readings waiting for review; never one's own. */
+  'readings.review',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -102,10 +109,18 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'machines.manage',
     'machines.approve',
     'machines.transfer',
+    'readings.record',
+    'readings.review',
   ],
   contract_manager: [...STAFF_READ, 'customers.manage'],
   // Engineers see only machines on their assigned work (4.2): none before M3.
-  engineer: ['tenant.profile.view', 'catalogue.view', 'files.upload', 'machines.view'],
+  engineer: [
+    'tenant.profile.view',
+    'catalogue.view',
+    'files.upload',
+    'machines.view',
+    'readings.record',
+  ],
   // Within their own distributor only (AccessScope); never staff roles, never distributor_id.
   // Editable fields: display name, contact email, distributor roles and status (M1-11).
   distributor_admin: [

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuditService } from '../../common/audit/audit.service.js';
 import { AUTH_SERVICE_OPTIONS } from '../../common/auth/auth.module.js';
-import type { AuthServiceOptions } from '../../common/auth/auth.service.js';
+import { AuthService, type AuthServiceOptions } from '../../common/auth/auth.service.js';
 import { FilesModule } from '../../common/files/files.module.js';
 import { FilesService } from '../../common/files/files.service.js';
 import { CatalogueModule } from '../catalogue/catalogue.module.js';
@@ -13,9 +13,11 @@ import { MachinesService } from './machines.service.js';
 import { MachineOwnershipController, OwnershipChangesController } from './ownership.controller.js';
 import { OwnershipRules } from './ownership.rules.js';
 import { OwnershipService } from './ownership.service.js';
+import { MachineReadingsController, ReadingsController } from './readings.controller.js';
+import { ReadingsService } from './readings.service.js';
 
 // Machines (M2-6): registration, approval and the machine passport; ownership, distributor,
-// replace and retire (M2-7). Customers, sites and models
+// replace and retire (M2-7); readings and the timeline (M2-8). Customers, sites and models
 // come through their modules' exported services; documents through the files service.
 
 @Module({
@@ -25,6 +27,8 @@ import { OwnershipService } from './ownership.service.js';
     MachineComponentsController,
     MachineOwnershipController,
     OwnershipChangesController,
+    MachineReadingsController,
+    ReadingsController,
   ],
   providers: [
     {
@@ -53,6 +57,16 @@ import { OwnershipService } from './ownership.service.js';
         customers: CustomersService,
       ) => new OwnershipService(options, audit, machines, customers, new OwnershipRules(audit)),
       inject: [AUTH_SERVICE_OPTIONS, AuditService, MachinesService, CustomersService],
+    },
+    {
+      provide: ReadingsService,
+      useFactory: (
+        options: AuthServiceOptions,
+        audit: AuditService,
+        catalogue: CatalogueService,
+        auth: AuthService,
+      ) => new ReadingsService(options, audit, catalogue, auth),
+      inject: [AUTH_SERVICE_OPTIONS, AuditService, CatalogueService, AuthService],
     },
   ],
   exports: [MachinesService],

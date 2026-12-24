@@ -131,6 +131,46 @@ export class CatalogueService {
     );
   }
 
+  /** A reading parameter as readings need it (M2-8); NOT_FOUND if there is none. */
+  async parameterForReading(
+    tx: Tx,
+    parameterId: string,
+  ): Promise<{
+    name: string;
+    unit: string;
+    increasing: boolean;
+    modelId: string | null;
+    active: boolean;
+  }> {
+    const rows = await tx.$queryRaw<
+      {
+        name: string;
+        unit: string;
+        increasing: boolean;
+        model_id: string | null;
+        active: boolean;
+      }[]
+    >`
+      SELECT name, unit, increasing, model_id::text AS model_id, active FROM app.reading_parameters
+      WHERE id = ${parameterId}::uuid`;
+    const row = rows[0];
+    if (!row) throw new AppError('NOT_FOUND', 'Reading parameter not found');
+    return {
+      name: row.name,
+      unit: row.unit,
+      increasing: row.increasing,
+      modelId: row.model_id,
+      active: row.active,
+    };
+  }
+
+  /** Reading parameter names and units, by ID. */
+  async parameterNames(tx: Tx, ids: string[]) {
+    const rows = await tx.$queryRaw<{ id: string; name: string; unit: string }[]>`
+      SELECT id::text AS id, name, unit FROM app.reading_parameters WHERE id = ANY(${ids}::uuid[])`;
+    return new Map(rows.map((r) => [r.id, { name: r.name, unit: r.unit }]));
+  }
+
   /** Models whose name, variant, family or manufacturer contains the text (machine search). */
   async matchingModelIds(tx: Tx, search: string): Promise<string[]> {
     const pattern = `%${search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;

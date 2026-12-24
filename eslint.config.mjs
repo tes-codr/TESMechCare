@@ -111,6 +111,13 @@ const SHARED_NAMES = [
   'OWNERSHIP_CHANGE_STATUSES',
   'ownershipChangesQuerySchema',
   'tenantsQuerySchema',
+  'readingValue',
+  'newReadingSchema',
+  'READING_STATUSES',
+  'readingReviewSchema',
+  'readingsQuerySchema',
+  'readingsToReviewQuerySchema',
+  'timelineQuerySchema',
 ];
 const sharedCopyBan = [
   {
