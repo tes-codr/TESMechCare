@@ -235,6 +235,262 @@ export class MachinesService {
     return { id: row.id };
   }
 
+  /**
+   * Export rows in the import's columns (M2-10): machines in the caller's machine scope. Customers
+   * are named by their external ID when they have one, else their legal name; dates in the
+   * tenant's format; operating hours are the latest accepted reading.
+   */
+  async exportRows(
+    tx: Tx,
+    scope: CallerScope,
+    dateFormat: string,
+  ): Promise<Record<string, string>[]> {
+    const reach = machineReach(scope);
+    const rows = await tx.$queryRaw<
+      {
+        system: string | null;
+        external_id: string | null;
+        manufacturer: string;
+        model: string;
+        variant: string | null;
+        serial_raw: string | null;
+        serial_missing_reason: string | null;
+        owner: string;
+        operator: string | null;
+        site_name: string;
+        manufacture_date: Date | null;
+        delivery_date: Date | null;
+        installation_date: Date | null;
+        distributor: string | null;
+        hours: number | null;
+        commercial_refs: string | null;
+      }[]
+    >`
+      SELECT x.system, x.external_id, mf.name AS manufacturer, p.model, p.variant, m.serial_raw,
+             m.serial_missing_reason,
+             coalesce((SELECT e.external_id FROM app.external_id_map e WHERE e.entity_type = 'customer'
+                       AND e.entity_id = m.customer_id ORDER BY e.system LIMIT 1), o.legal_name) AS owner,
+             coalesce((SELECT e.external_id FROM app.external_id_map e WHERE e.entity_type = 'customer'
+                       AND e.entity_id = m.operator_customer_id ORDER BY e.system LIMIT 1), op.legal_name) AS operator,
+             s.name AS site_name, m.manufacture_date, m.delivery_date, m.installation_date,
+             d.name AS distributor,
+             (SELECT r.value::float8 FROM app.machine_readings r JOIN app.reading_parameters rp ON rp.id = r.parameter_id
+              WHERE r.machine_id = m.id AND r.status = 'accepted' AND rp.code = 'operating_hours'
+              ORDER BY r.observed_at DESC LIMIT 1) AS hours,
+             m.commercial_refs
+      FROM app.machines m
+      JOIN app.product_models p ON p.id = m.model_id
+      JOIN app.manufacturers mf ON mf.id = m.manufacturer_id
+      JOIN app.customers o ON o.id = m.customer_id
+      LEFT JOIN app.customers op ON op.id = m.operator_customer_id
+      JOIN app.customer_sites s ON s.id = m.site_id
+      LEFT JOIN app.machine_distributor_links l ON l.machine_id = m.id AND l.valid_to IS NULL
+      LEFT JOIN app.distributors d ON d.id = l.distributor_id
+      LEFT JOIN LATERAL (SELECT system, external_id FROM app.external_id_map e
+                         WHERE e.entity_type = 'machine' AND e.entity_id = m.id ORDER BY system LIMIT 1) x ON true
+      WHERE (${reach.all}::boolean OR l.distributor_id = ${reach.distributorId}::uuid)
+      ORDER BY m.created_at, m.id`;
+    const date = (value: Date | null) => {
+      if (value === null) return '';
+      const [y, mo, dd] = value.toISOString().slice(0, 10).split('-');
+      return dateFormat
+        .replace('YYYY', y ?? '')
+        .replace('MM', mo ?? '')
+        .replace('DD', dd ?? '');
+    };
+    return rows.map((r) => ({
+      external_system: r.system ?? '',
+      external_id: r.external_id ?? '',
+      manufacturer: r.manufacturer,
+      model: r.model,
+      variant: r.variant ?? '',
+      serial_number: r.serial_raw ?? '',
+      serial_missing_reason: r.serial_missing_reason ?? '',
+      owner_customer: r.owner,
+      site_name: r.site_name,
+      operator_customer: r.operator ?? '',
+      manufacture_date: date(r.manufacture_date),
+      delivery_date: date(r.delivery_date),
+      installation_date: date(r.installation_date),
+      distributor: r.distributor ?? '',
+      operating_hours: r.hours === null ? '' : String(r.hours),
+      commercial_refs: r.commercial_refs ?? '',
+    }));
+  }
+
+  // --- for the import (M2-10), inside its transaction ------------------------------------------
+
+  /** Machines an import row may mean: by external ID, and by manufacturer and serial. */
+  async importMatch(
+    tx: Tx,
+    key: {
+      system: string | null;
+      externalId: string | null;
+      manufacturerId: string;
+      serial: string | null;
+    },
+  ): Promise<{ byExternal?: string; bySerial?: string }> {
+    const external =
+      key.system && key.externalId
+        ? await tx.$queryRaw<{ id: string }[]>`
+            SELECT entity_id::text AS id FROM app.external_id_map
+            WHERE entity_type = 'machine' AND system = ${key.system} AND external_id = ${key.externalId}`
+        : [];
+    const serial =
+      key.serial === null
+        ? []
+        : await tx.$queryRaw<{ id: string }[]>`
+            SELECT id::text AS id FROM app.machines
+            WHERE manufacturer_id = ${key.manufacturerId}::uuid
+              AND serial_norm = upper(regexp_replace(${key.serial}::text, '\\s', '', 'g'))`;
+    return {
+      ...(external[0] && { byExternal: external[0].id }),
+      ...(serial[0] && { bySerial: serial[0].id }),
+    };
+  }
+
+  /** The machine as the import compares it, with whether the caller may change it. */
+  async importSnapshot(tx: Tx, scope: CallerScope, id: string) {
+    const visible = await machineInScope(tx, scope, id);
+    const row = await this.load(tx, id);
+    if (!row) return undefined;
+    return {
+      visible,
+      mayChange: visible && this.mayChange(scope, row),
+      modelId: row.model_id,
+      serial: row.serial_raw,
+      customerId: row.customer_id,
+      operatorId: row.operator_customer_id,
+      siteId: row.site_id,
+      servicingDistributorId: row.servicing_distributor_id,
+      manufactureDate: day(row.manufacture_date),
+      deliveryDate: day(row.delivery_date),
+      installationDate: day(row.installation_date),
+      commercialRefs: row.commercial_refs,
+      lifecycleStatus: row.lifecycle_status,
+    };
+  }
+
+  /** A distributor by name, for the import (active ones only). */
+  async importDistributor(tx: Tx, name: string): Promise<string | undefined> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM app.distributors WHERE lower(name) = lower(${name}) AND status = 'active'`;
+    return rows[0]?.id;
+  }
+
+  /** Changes a machine's dates, site and commercial references from an import, audited. */
+  async importUpdate(
+    tx: Tx,
+    actor: Actor,
+    id: string,
+    next: {
+      siteId: string;
+      siteCustomerId: string;
+      manufactureDate: string | null;
+      deliveryDate: string | null;
+      installationDate: string | null;
+      commercialRefs: string | null;
+    },
+  ): Promise<void> {
+    const row = await this.load(tx, id, true);
+    if (!row) throw new AppError('NOT_FOUND', 'Machine not found');
+    await tx.$executeRaw`
+      UPDATE app.machines SET site_id = ${next.siteId}::uuid, site_customer_id = ${next.siteCustomerId}::uuid,
+        manufacture_date = ${next.manufactureDate}::date, delivery_date = ${next.deliveryDate}::date,
+        installation_date = ${next.installationDate}::date, commercial_refs = ${next.commercialRefs},
+        updated_at = now(), version = version + 1
+      WHERE id = ${id}::uuid`;
+    await this.record(tx, actor, {
+      action: 'machine.update',
+      entityType: 'machine',
+      entityId: id,
+      reason: 'Import',
+      before: {
+        site_id: row.site_id,
+        manufacture_date: day(row.manufacture_date),
+        delivery_date: day(row.delivery_date),
+        installation_date: day(row.installation_date),
+        commercial_refs: row.commercial_refs,
+      },
+      after: {
+        site_id: next.siteId,
+        manufacture_date: next.manufactureDate,
+        delivery_date: next.deliveryDate,
+        installation_date: next.installationDate,
+        commercial_refs: next.commercialRefs,
+      },
+    });
+    if (next.siteId !== row.site_id) {
+      await writeMachineEvent(
+        tx,
+        actor,
+        { id, customerId: row.customer_id },
+        'machine.relocated',
+        'Moved to another site (import)',
+        undefined,
+        'import',
+      );
+    }
+  }
+
+  /** Records the machine's ID in another system: the import's re-run key. */
+  async importExternalId(
+    tx: Tx,
+    actor: Actor,
+    machineId: string,
+    system: string,
+    externalId: string,
+  ) {
+    await tx.$executeRaw`
+      INSERT INTO app.external_id_map (tenant_id, entity_type, entity_id, system, external_id, created_by)
+      VALUES (${actor.tenantId}::uuid, 'machine', ${machineId}::uuid, ${system}, ${externalId}, ${actor.userId}::uuid)
+      ON CONFLICT (tenant_id, system, entity_type, entity_id) DO NOTHING`;
+  }
+
+  /** The latest accepted reading of a parameter, by observed time. */
+  async latestAccepted(
+    tx: Tx,
+    machineId: string,
+    parameterId: string,
+  ): Promise<number | undefined> {
+    const rows = await tx.$queryRaw<{ value: number }[]>`
+      SELECT value::float8 AS value FROM app.machine_readings
+      WHERE machine_id = ${machineId}::uuid AND parameter_id = ${parameterId}::uuid AND status = 'accepted'
+      ORDER BY observed_at DESC, recorded_at DESC LIMIT 1`;
+    return rows[0]?.value;
+  }
+
+  /** An accepted operating-hours reading from an import (source `import`), audited and on the timeline. */
+  async importReading(
+    tx: Tx,
+    actor: Actor,
+    machine: { id: string; customerId: string },
+    parameter: { id: string; unit: string },
+    value: number,
+  ): Promise<void> {
+    await tx.$executeRaw`
+      INSERT INTO app.machine_readings (tenant_id, machine_id, parameter_id, value, unit, source_type,
+                                        observed_at, recorded_by, status, created_by)
+      VALUES (${actor.tenantId}::uuid, ${machine.id}::uuid, ${parameter.id}::uuid, ${value.toFixed(3)}::numeric,
+              ${parameter.unit}, 'import', now(), ${actor.userId}::uuid, 'accepted', ${actor.userId}::uuid)`;
+    await this.record(tx, actor, {
+      action: 'machine_reading.create',
+      entityType: 'machine',
+      entityId: machine.id,
+      reason: 'Import',
+      after: { parameter_id: parameter.id, value, unit: parameter.unit, status: 'accepted' },
+    });
+    await writeMachineEvent(
+      tx,
+      actor,
+      machine,
+      'reading.recorded',
+      `Operating hours: ${String(Number(value.toFixed(3)))} ${parameter.unit} imported`,
+      undefined,
+      'import',
+    );
+  }
+
   // --- serials --------------------------------------------------------------------------------
 
   /** AC-001: refuses a serial this manufacturer already has in the tenant (spaces, case ignored). */

@@ -378,7 +378,7 @@ export async function inTenant<T>(
   pools: Pools,
   tenantId: string,
   sql: string,
-  params: unknown[],
+  params: unknown[] = [],
 ): Promise<T[]> {
   const client = await pools.app.connect();
   try {

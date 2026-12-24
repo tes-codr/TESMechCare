@@ -236,6 +236,9 @@ importers:
       bullmq:
         specifier: 6.7.15
         version: 6.7.15(ioredis@6.2.0)(pg@8.23.1)
+      csv-parse:
+        specifier: 6.1.0
+        version: 6.1.0
       file-type:
         specifier: 22.4.0
         version: 22.4.0
@@ -1510,6 +1513,9 @@ packages:
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
+
+  csv-parse@6.1.0:
+    resolution: {integrity: sha512-CEE+jwpgLn+MmtCpVcPtiCZpVtB6Z2OKPTr34pycYYoL7sxdOkXDdQ4lRiw6ioC0q6BLqhc6cKweCVvral8yhw==}
 
   d3-array@3.2.1:
     resolution: {integrity: sha512-gUY/qeHq/yNqqoCKNq4vtpFLdoCdvyNpWoC/KNjhGbhDuQpAM9sIQQKkXSNpXa9h5KySs/gzm7R88WkUutgwWQ==}
@@ -4083,6 +4089,8 @@ snapshots:
       which: 2.0.2
 
   csstype@3.2.4: {}
+
+  csv-parse@6.1.0: {}
 
   d3-array@3.2.1:
     dependencies:

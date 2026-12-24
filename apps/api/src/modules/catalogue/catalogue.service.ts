@@ -171,6 +171,38 @@ export class CatalogueService {
     return new Map(rows.map((r) => [r.id, { name: r.name, unit: r.unit }]));
   }
 
+  /** The manufacturer named in an import row, or the own brand when none is named (M2-10). */
+  async importManufacturer(tx: Tx, name: string | null): Promise<string | undefined> {
+    const rows = name
+      ? await tx.$queryRaw<{ id: string }[]>`
+          SELECT id::text AS id FROM app.manufacturers WHERE lower(name) = lower(${name}) AND active`
+      : await tx.$queryRaw<{ id: string }[]>`
+          SELECT id::text AS id FROM app.manufacturers WHERE is_own_brand`;
+    return rows[0]?.id;
+  }
+
+  /** Active models of the manufacturer with this name and variant (M2-10). */
+  async importModels(
+    tx: Tx,
+    manufacturerId: string,
+    model: string,
+    variant: string | null,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM app.product_models
+      WHERE manufacturer_id = ${manufacturerId}::uuid AND active AND lower(model) = lower(${model})
+        AND (${variant}::text IS NULL OR lower(variant) = lower(${variant}))`;
+    return rows.map((r) => r.id);
+  }
+
+  /** The tenant-wide operating-hours parameter (every tenant has it, D-057). */
+  async operatingHours(tx: Tx): Promise<{ id: string; unit: string } | undefined> {
+    const rows = await tx.$queryRaw<{ id: string; unit: string }[]>`
+      SELECT id::text AS id, unit FROM app.reading_parameters
+      WHERE code = ${OPERATING_HOURS} AND model_id IS NULL AND active`;
+    return rows[0];
+  }
+
   /** Models whose name, variant, family or manufacturer contains the text (machine search). */
   async matchingModelIds(tx: Tx, search: string): Promise<string[]> {
     const pattern = `%${search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;

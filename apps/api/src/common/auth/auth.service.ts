@@ -60,6 +60,8 @@ export interface AuthServiceOptions {
   keyring: AuthEmailKeyring;
   /** Adds a queued email to the auth-email queue after its transaction commits. */
   enqueueAuthEmail?: (outboxId: string) => Promise<void>;
+  /** Queues an import's dry run for the worker after its batch is committed (M2-10). */
+  enqueueImport?: (tenantId: string, batchId: string) => Promise<void>;
   verifier?: PasswordVerifier;
   breachFetch?: typeof fetch;
   breachTimeoutMs?: number;

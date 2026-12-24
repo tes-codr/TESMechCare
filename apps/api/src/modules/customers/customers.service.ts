@@ -33,7 +33,7 @@ import { siteOf } from './customer-lookups.js';
 // inactive. GSTIN is not unique (D-077): the detail says how many other customers use it, so
 // the screen can warn. Contact consent records its time. Every change is audited.
 
-type Actor = { tenantId: string; userId: string; requestId: string };
+export type Actor = { tenantId: string; userId: string; requestId: string };
 
 function checkVersion(current: number | undefined, expected: number, what: string): void {
   if (current === undefined) throw new AppError('NOT_FOUND', `${what} not found`);
@@ -274,6 +274,292 @@ export class CustomersService {
     return rows[0]?.n ?? 0;
   }
 
+  /**
+   * A customer with its sites and contacts, inside the caller's transaction: the Add customer
+   * screen (below) and the import (M2-10). Audited.
+   */
+  async createIn(tx: Tx, scope: CallerScope, actor: Actor, input: NewCustomer): Promise<void> {
+    this.checkSiteNames(input.sites.map((s) => s.name));
+    const siteIds = new Set(input.sites.map((s) => s.id));
+    for (const c of input.contacts ?? []) {
+      if (c.siteId && !siteIds.has(c.siteId)) {
+        throw new AppError('VALIDATION_FAILED', 'A contact names a site that is not in this form');
+      }
+    }
+    // A distributor user's customers belong to their distributor, from the session (4.2).
+    await tx.$executeRaw`
+      INSERT INTO app.customers (id, tenant_id, legal_name, display_name, tax_id, billing_address,
+                                 created_by_distributor_id, communication_prefs, consent_at, created_by)
+      VALUES (${input.id}::uuid, ${actor.tenantId}::uuid, ${input.legalName},
+              ${input.displayName?.trim() || input.legalName}, ${input.taxId ?? null},
+              ${json(input.billingAddress)}::jsonb, ${scope.distributorId}::uuid,
+              ${json(input.communicationPrefs ?? {})}::jsonb,
+              ${input.consent ? new Date() : null}::timestamptz, ${actor.userId}::uuid)`;
+    for (const site of input.sites) await this.insertSite(tx, actor, input.id, site);
+    for (const contact of input.contacts ?? [])
+      await this.insertContact(tx, actor, input.id, contact);
+    await this.record(tx, actor, {
+      action: 'customer.create',
+      entityType: 'customer',
+      entityId: input.id,
+      after: {
+        legal_name: input.legalName,
+        tax_id: input.taxId ?? null,
+        created_by_distributor_id: scope.distributorId,
+        sites: input.sites.map((s) => s.name),
+        contacts: (input.contacts ?? []).map((c) => c.name),
+      },
+    });
+  }
+
+  /**
+   * Export rows in the import's columns (M2-10): one per site, or per contact of a site; only
+   * customers in the caller's scope.
+   */
+  async exportRows(tx: Tx, scope: CallerScope): Promise<Record<string, string>[]> {
+    const d = scope.distributorId;
+    const rows = await tx.$queryRaw<
+      {
+        system: string | null;
+        external_id: string | null;
+        legal_name: string;
+        display_name: string;
+        tax_id: string | null;
+        billing: Record<string, string> | null;
+        site_name: string;
+        site: Record<string, string> | null;
+        access: string | null;
+        contact_name: string | null;
+        contact_email: string | null;
+        contact_phone: string | null;
+        contact_role: string | null;
+      }[]
+    >`
+      SELECT x.system, x.external_id, c.legal_name, c.display_name, c.tax_id, c.billing_address AS billing,
+             s.name AS site_name, s.address AS site, s.access_instructions AS access,
+             k.name AS contact_name, k.email::text AS contact_email, k.phone AS contact_phone, k.role AS contact_role
+      FROM app.customers c
+      JOIN app.customer_sites s ON s.customer_id = c.id AND s.status = 'active'
+      LEFT JOIN app.contacts k ON k.customer_id = c.id AND k.site_id = s.id AND k.status = 'active'
+      LEFT JOIN LATERAL (SELECT system, external_id FROM app.external_id_map m
+                         WHERE m.entity_type = 'customer' AND m.entity_id = c.id ORDER BY system LIMIT 1) x ON true
+      WHERE c.status = 'active'
+        AND (${d}::uuid IS NULL OR c.created_by_distributor_id = ${d}::uuid
+             OR EXISTS (SELECT 1 FROM app.machines m
+                        JOIN app.machine_distributor_links l
+                          ON l.tenant_id = m.tenant_id AND l.machine_id = m.id AND l.valid_to IS NULL
+                        WHERE l.distributor_id = ${d}::uuid
+                          AND (m.customer_id = c.id OR m.operator_customer_id = c.id)))
+      ORDER BY lower(c.legal_name), c.id, lower(s.name), k.name`;
+    return rows.map((r) => ({
+      external_system: r.system ?? '',
+      external_id: r.external_id ?? '',
+      legal_name: r.legal_name,
+      display_name: r.display_name === r.legal_name ? '' : r.display_name,
+      gstin: r.tax_id ?? '',
+      billing_line1: r.billing?.['line1'] ?? '',
+      billing_line2: r.billing?.['line2'] ?? '',
+      billing_city: r.billing?.['city'] ?? '',
+      billing_state: r.billing?.['state'] ?? '',
+      billing_pin: r.billing?.['postalCode'] ?? '',
+      billing_country: r.billing?.['country'] ?? '',
+      site_name: r.site_name,
+      site_line1: r.site?.['line1'] ?? '',
+      site_city: r.site?.['city'] ?? '',
+      site_state: r.site?.['state'] ?? '',
+      site_pin: r.site?.['postalCode'] ?? '',
+      site_access_instructions: r.access ?? '',
+      contact_name: r.contact_name ?? '',
+      contact_email: r.contact_email ?? '',
+      contact_phone: r.contact_phone ?? '',
+      contact_role: r.contact_role ?? '',
+    }));
+  }
+
+  // --- for the import (M2-10), inside its transaction ------------------------------------------
+
+  /**
+   * Customers an import row may mean: by external ID, else GSTIN plus legal name (D-077), else
+   * the exact legal name. More than one is for review, never a guess (Q-M2-4).
+   */
+  async importMatches(
+    tx: Tx,
+    key: {
+      system?: string | null;
+      externalId?: string | null;
+      gstin?: string | null;
+      legalName?: string | null;
+    },
+  ): Promise<string[]> {
+    if (key.system && key.externalId) {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT entity_id::text AS id FROM app.external_id_map
+        WHERE entity_type = 'customer' AND system = ${key.system} AND external_id = ${key.externalId}`;
+      if (rows.length > 0) return rows.map((r) => r.id);
+    }
+    if (key.gstin && key.legalName) {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id::text AS id FROM app.customers
+        WHERE tax_id = ${key.gstin} AND lower(legal_name) = lower(${key.legalName}) ORDER BY id`;
+      if (rows.length > 0) return rows.map((r) => r.id);
+    }
+    if (key.legalName) {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id::text AS id FROM app.customers
+        WHERE lower(legal_name) = lower(${key.legalName}) ORDER BY id`;
+      return rows.map((r) => r.id);
+    }
+    return [];
+  }
+
+  /** A customer named in a machines file: external ID in any system, else GSTIN, else legal name. */
+  async importReference(tx: Tx, reference: string): Promise<string[]> {
+    const byExternal = await tx.$queryRaw<{ id: string }[]>`
+      SELECT DISTINCT entity_id::text AS id FROM app.external_id_map
+      WHERE entity_type = 'customer' AND external_id = ${reference}`;
+    if (byExternal.length > 0) return byExternal.map((r) => r.id);
+    const byGstin = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM app.customers WHERE tax_id = upper(${reference})`;
+    if (byGstin.length > 0) return byGstin.map((r) => r.id);
+    const byName = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM app.customers WHERE lower(legal_name) = lower(${reference})`;
+    return byName.map((r) => r.id);
+  }
+
+  /** Whether the caller may see this customer, and change it (the import's scope rule). */
+  async importAccess(tx: Tx, scope: CallerScope, id: string): Promise<'change' | 'view' | 'none'> {
+    try {
+      await this.inScope(tx, scope, id, true);
+      return 'change';
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'PERMISSION_DENIED') return 'view';
+      if (error instanceof AppError && error.code === 'NOT_FOUND') return 'none';
+      throw error;
+    }
+  }
+
+  /** The customer, its sites and contacts, as the import compares them. */
+  async importSnapshot(tx: Tx, id: string) {
+    const rows = await tx.$queryRaw<
+      {
+        legal_name: string;
+        display_name: string;
+        tax_id: string | null;
+        billing_address: unknown;
+        status: string;
+      }[]
+    >`SELECT legal_name, display_name, tax_id, billing_address, status
+      FROM app.customers WHERE id = ${id}::uuid`;
+    const sites = await tx.$queryRaw<
+      {
+        id: string;
+        name: string;
+        address: unknown;
+        access_instructions: string | null;
+        status: string;
+      }[]
+    >`SELECT id::text AS id, name, address, access_instructions, status FROM app.customer_sites
+      WHERE customer_id = ${id}::uuid`;
+    const contacts = await tx.$queryRaw<
+      { id: string; email: string | null; phone: string | null }[]
+    >`
+      SELECT id::text AS id, email::text AS email, phone FROM app.contacts WHERE customer_id = ${id}::uuid`;
+    return { customer: rows[0], sites, contacts };
+  }
+
+  /** Changes the customer's display name, GSTIN and billing address from an import, audited. */
+  async importUpdate(
+    tx: Tx,
+    actor: Actor,
+    id: string,
+    next: { displayName: string; taxId: string | null; billingAddress: unknown },
+  ): Promise<void> {
+    const before = await tx.$queryRaw<
+      { display_name: string; tax_id: string | null; billing_address: unknown }[]
+    >`SELECT display_name, tax_id, billing_address FROM app.customers WHERE id = ${id}::uuid FOR UPDATE`;
+    await tx.$executeRaw`
+      UPDATE app.customers SET display_name = ${next.displayName}, tax_id = ${next.taxId},
+        billing_address = ${json(next.billingAddress)}::jsonb, updated_at = now(), version = version + 1
+      WHERE id = ${id}::uuid`;
+    await this.record(tx, actor, {
+      action: 'customer.update',
+      entityType: 'customer',
+      entityId: id,
+      reason: 'Import',
+      before: before[0],
+      after: {
+        display_name: next.displayName,
+        tax_id: next.taxId,
+        billing_address: next.billingAddress,
+      },
+    });
+  }
+
+  /** A new site of an existing customer, from an import, audited. */
+  async importSite(tx: Tx, actor: Actor, customerId: string, site: z.infer<typeof newSiteSchema>) {
+    await this.insertSite(tx, actor, customerId, site);
+    await this.record(tx, actor, {
+      action: 'customer_site.create',
+      entityType: 'customer',
+      entityId: customerId,
+      reason: 'Import',
+      after: { site_id: site.id, name: site.name },
+    });
+  }
+
+  /** Changes a site's address and access instructions from an import, audited. */
+  async importSiteUpdate(
+    tx: Tx,
+    actor: Actor,
+    customerId: string,
+    siteId: string,
+    next: { address: unknown; accessInstructions: string | null },
+  ): Promise<void> {
+    await tx.$executeRaw`
+      UPDATE app.customer_sites SET address = ${json(next.address)}::jsonb,
+        access_instructions = ${next.accessInstructions}, updated_at = now(), version = version + 1
+      WHERE id = ${siteId}::uuid AND customer_id = ${customerId}::uuid`;
+    await this.record(tx, actor, {
+      action: 'customer_site.update',
+      entityType: 'customer',
+      entityId: customerId,
+      reason: 'Import',
+      after: { site_id: siteId, ...next },
+    });
+  }
+
+  /** A new contact of an existing customer, from an import, audited. */
+  async importContact(
+    tx: Tx,
+    actor: Actor,
+    customerId: string,
+    c: z.infer<typeof newContactSchema>,
+  ): Promise<void> {
+    await this.insertContact(tx, actor, customerId, c);
+    await this.record(tx, actor, {
+      action: 'contact.create',
+      entityType: 'customer',
+      entityId: customerId,
+      reason: 'Import',
+      after: { contact_id: c.id, name: c.name },
+    });
+  }
+
+  /** Records the customer's ID in another system: the import's re-run key. */
+  async importExternalId(
+    tx: Tx,
+    actor: Actor,
+    customerId: string,
+    system: string,
+    externalId: string,
+  ): Promise<void> {
+    await tx.$executeRaw`
+      INSERT INTO app.external_id_map (tenant_id, entity_type, entity_id, system, external_id, created_by)
+      VALUES (${actor.tenantId}::uuid, 'customer', ${customerId}::uuid, ${system}, ${externalId},
+              ${actor.userId}::uuid)
+      ON CONFLICT (tenant_id, system, entity_type, entity_id) DO NOTHING`;
+  }
+
   /** A customer with its sites and contacts, in one transaction. */
   create(auth: RequestAuth, input: NewCustomer, requestId: string) {
     const actor = this.actor(auth, requestId);
@@ -286,40 +572,7 @@ export class CustomersService {
         }
         return { id: input.id, created: false };
       }
-      this.checkSiteNames(input.sites.map((s) => s.name));
-      const siteIds = new Set(input.sites.map((s) => s.id));
-      for (const c of input.contacts ?? []) {
-        if (c.siteId && !siteIds.has(c.siteId)) {
-          throw new AppError(
-            'VALIDATION_FAILED',
-            'A contact names a site that is not in this form',
-          );
-        }
-      }
-      // A distributor user's customers belong to their distributor, from the session (4.2).
-      await tx.$executeRaw`
-        INSERT INTO app.customers (id, tenant_id, legal_name, display_name, tax_id, billing_address,
-                                   created_by_distributor_id, communication_prefs, consent_at, created_by)
-        VALUES (${input.id}::uuid, ${actor.tenantId}::uuid, ${input.legalName},
-                ${input.displayName?.trim() || input.legalName}, ${input.taxId ?? null},
-                ${json(input.billingAddress)}::jsonb, ${scope.distributorId}::uuid,
-                ${json(input.communicationPrefs ?? {})}::jsonb,
-                ${input.consent ? new Date() : null}::timestamptz, ${actor.userId}::uuid)`;
-      for (const site of input.sites) await this.insertSite(tx, actor, input.id, site);
-      for (const contact of input.contacts ?? [])
-        await this.insertContact(tx, actor, input.id, contact);
-      await this.record(tx, actor, {
-        action: 'customer.create',
-        entityType: 'customer',
-        entityId: input.id,
-        after: {
-          legal_name: input.legalName,
-          tax_id: input.taxId ?? null,
-          created_by_distributor_id: scope.distributorId,
-          sites: input.sites.map((s) => s.name),
-          contacts: (input.contacts ?? []).map((c) => c.name),
-        },
-      });
+      await this.createIn(tx, scope, actor, input);
       return { id: input.id, created: true };
     });
   }

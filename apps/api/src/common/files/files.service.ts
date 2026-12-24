@@ -219,6 +219,12 @@ export class FilesService {
           ? 'text/csv'
           : sniffed?.mime
         : sniffed?.mime;
+    if (detected !== declared && declared === 'text/csv') {
+      // M2-10 rule 1: a CSV must be UTF-8 text, with or without a byte-order mark.
+      await reject(
+        'This file is not UTF-8 text. In your spreadsheet program choose "Save as" and the type "CSV UTF-8 (comma delimited)", then upload it again.',
+      );
+    }
     if (detected !== declared) {
       await reject(
         `This file is not a ${extensionOf(row.original_filename).toUpperCase()} file. Choose another file.`,

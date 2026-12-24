@@ -10,6 +10,7 @@ import { SettingsModule } from './common/settings/settings.module.js';
 import { AuditListModule } from './modules/audit/audit-list.module.js';
 import { CatalogueModule } from './modules/catalogue/catalogue.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
+import { ImportsModule } from './modules/imports/imports.module.js';
 import { MachinesModule } from './modules/machines/machines.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
 
@@ -30,6 +31,7 @@ export class AppModule {
         CatalogueModule,
         CustomersModule,
         MachinesModule,
+        ImportsModule,
       ],
       controllers: [HealthController],
       providers: [HealthService],

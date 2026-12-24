@@ -10,6 +10,7 @@ import { createDbClients } from './common/db/prisma.js';
 import { requireEnv } from './common/env.js';
 import { configureApp } from './common/http/configure-app.js';
 import { ObjectStorage, storageConfigFromEnv } from './common/storage/object-storage.js';
+import { createImportQueue, enqueueImport } from './modules/imports/import.job.js';
 
 // The API process. Settings come only from the environment (deployed: Secrets Manager;
 // locally: `start:local` passes the repo's .env to Node).
@@ -30,6 +31,8 @@ async function bootstrap(): Promise<void> {
   // Sign-in emails: encrypted when queued (D-069); the worker sends them.
   const keyring = AuthEmailKeyring.fromEnv();
   const queue = createAuthEmailQueue({ redisUrl: requireEnv('REDIS_URL') });
+  // Import dry runs run in the worker (M2-10).
+  const imports = createImportQueue(requireEnv('REDIS_URL'));
   const app = configureApp(
     await NestFactory.create(
       AppModule.register({
@@ -42,6 +45,7 @@ async function bootstrap(): Promise<void> {
         pwnedPasswordsUrl: requireEnv('PWNED_PASSWORDS_URL'),
         keyring,
         enqueueAuthEmail: (id) => enqueueAuthEmail(queue, id),
+        enqueueImport: (tenantId, batchId) => enqueueImport(imports, tenantId, batchId),
       }),
     ),
     config,

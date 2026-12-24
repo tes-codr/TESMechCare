@@ -121,6 +121,12 @@ const SHARED_NAMES = [
   'qrIssueSchema',
   'qrRemoveSchema',
   'qrLabelsSchema',
+  'IMPORT_KINDS',
+  'CUSTOMER_COLUMNS',
+  'MACHINE_COLUMNS',
+  'IMPORT_ERROR_CODES',
+  'startImportSchema',
+  'commitImportSchema',
 ];
 const sharedCopyBan = [
   {
