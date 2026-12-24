@@ -37,6 +37,9 @@ export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
   change_waiting: { label: 'Waiting', tone: 'info' },
   change_cancelled: { label: 'Cancelled', tone: 'neutral' },
   change_needs_review: { label: 'Needs review', tone: 'warning' },
+  // Readings (M2-8).
+  accepted: { label: 'Accepted', tone: 'success' },
+  pending_review: { label: 'Waiting for review', tone: 'warning' },
 };
 
 export function StatusBadge({ status }: { status: string }) {

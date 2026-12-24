@@ -106,6 +106,13 @@ export class ReadingsService {
     return m;
   }
 
+  /** The tenant's time zone: lists give it, so screens show times in it (rule 5). */
+  private async timeZone(tx: Tx): Promise<string> {
+    const rows = await tx.$queryRaw<{ timezone: string }[]>`
+      SELECT timezone FROM app.tenants WHERE id = app.app_tenant_id()`;
+    return rows[0]?.timezone ?? 'Asia/Kolkata';
+  }
+
   // --- recording (rules 1, 2, 4, 6) -----------------------------------------------------------
 
   recordReading(auth: RequestAuth, machineId: string, input: NewReading, requestId: string) {
@@ -308,7 +315,13 @@ export class ReadingsService {
         ORDER BY observed_at DESC, recorded_at DESC, id
         LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`;
       const items = await this.describe(tx, rows, auth.userId);
-      return { items, total: rows[0]?.total ?? 0, page: query.page, pageSize: query.pageSize };
+      return {
+        items,
+        total: rows[0]?.total ?? 0,
+        page: query.page,
+        pageSize: query.pageSize,
+        timeZone: await this.timeZone(tx),
+      };
     });
   }
 
@@ -330,7 +343,13 @@ export class ReadingsService {
         ORDER BY r.recorded_at, r.id
         LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`;
       const items = await this.describe(tx, rows, auth.userId);
-      return { items, total: rows[0]?.total ?? 0, page: query.page, pageSize: query.pageSize };
+      return {
+        items,
+        total: rows[0]?.total ?? 0,
+        page: query.page,
+        pageSize: query.pageSize,
+        timeZone: await this.timeZone(tx),
+      };
     });
   }
 
@@ -341,9 +360,7 @@ export class ReadingsService {
       if (!(await machineInScope(tx, scope, machineId))) {
         throw new AppError('NOT_FOUND', 'Machine not found');
       }
-      const zone = await tx.$queryRaw<{ timezone: string }[]>`
-        SELECT timezone FROM app.tenants WHERE id = app.app_tenant_id()`;
-      const timeZone = zone[0]?.timezone ?? 'Asia/Kolkata';
+      const timeZone = await this.timeZone(tx);
       const kind = query.kind ?? null;
       const from = query.from ?? null;
       const to = query.to ?? null;

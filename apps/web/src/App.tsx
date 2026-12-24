@@ -20,6 +20,7 @@ import { CustomersPage } from './customers/CustomersPage';
 import { MachinePage } from './machines/MachinePage';
 import { MachinesPage } from './machines/MachinesPage';
 import { ChangesToReviewPage } from './machines/OwnershipPanels';
+import { ReadingsToReviewPage } from './machines/ReadingsPanels';
 import { RegisterMachinePage } from './machines/RegisterMachinePage';
 import { CompanyProfilePage } from './organisation/CompanyProfilePage';
 import { ModulesPage } from './organisation/ModulesPage';
@@ -71,6 +72,9 @@ function SignedInLayout({ children }: { children: ReactNode }) {
             : []),
           ...(can('machines.approve') && me.modules.includes('REGISTRY')
             ? [{ label: 'Approvals', href: '/machines/approvals' }]
+            : []),
+          ...(can('readings.review') && me.modules.includes('REGISTRY')
+            ? [{ label: 'Readings to review', href: '/machines/readings-to-review' }]
             : []),
           ...(can('customers.view') && me.modules.includes('CUSTOMER')
             ? [{ label: 'Customers', href: '/customers' }]
@@ -183,6 +187,7 @@ export function AppRoutes() {
       <Route path="/machines/approvals" element={tenant(<MachinesPage approvals />)} />
       <Route path="/machines/new" element={tenant(<RegisterMachinePage />)} />
       <Route path="/machines/changes-to-review" element={tenant(<ChangesToReviewPage />)} />
+      <Route path="/machines/readings-to-review" element={tenant(<ReadingsToReviewPage />)} />
       <Route path="/machines/:id" element={tenant(<MachinePage />)} />
       <Route path="/catalogue" element={tenant(<CataloguePage />)} />
       <Route path="/catalogue/models/:id" element={tenant(<ModelPage />)} />

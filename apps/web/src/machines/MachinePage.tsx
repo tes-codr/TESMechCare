@@ -28,6 +28,7 @@ import {
   statusOf,
 } from './machines';
 import { DistributorPanel, EndOfServicePanel, OwnershipPanel } from './OwnershipPanels';
+import { ReadingsPanel, TimelinePanel } from './ReadingsPanels';
 
 // Machine passport (M2-6): status and the next action first (approve, reject, send again), then
 // the details, configuration, components and documents. Changes use the version the page loaded,
@@ -312,6 +313,8 @@ export function MachinePage() {
         </Panel>
       )}
 
+      <ReadingsPanel machine={m} onRecorded={() => setSaved((n) => n + 1)} />
+
       <ComponentsPanel machine={m} act={act} busy={busy} />
 
       <DocumentsPanel
@@ -319,6 +322,8 @@ export function MachinePage() {
         canManage={m.canChange}
         attachmentPath={(attachment) => `/machines/${m.id}/attachments/${attachment}`}
       />
+
+      <TimelinePanel machineId={m.id} reloadKey={saved} />
 
       <EndOfServicePanel machine={m} act={act} busy={busy} />
     </Stack>
