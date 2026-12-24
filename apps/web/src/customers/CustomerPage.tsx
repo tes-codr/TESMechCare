@@ -21,6 +21,7 @@ import {
   TextField,
 } from '../components';
 import { check } from '../forms/validate';
+import { CustomerPeoplePanel } from './CustomerPeoplePanel';
 import { DEFAULT_PHONE } from '../people/people';
 import { when } from '../platform/tenants';
 import {
@@ -705,6 +706,7 @@ export function CustomerPage() {
       <SitesPanel c={customer} onSaved={saved} />
       <ContactsPanel c={customer} onSaved={saved} />
       <OtherPanel c={customer} onSaved={saved} />
+      <CustomerPeoplePanel c={customer} />
     </Stack>
   );
 }
