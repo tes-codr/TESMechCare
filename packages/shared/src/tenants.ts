@@ -101,3 +101,15 @@ export const moduleChangeSchema = z.object({ state: z.enum(['active', 'inactive'
 export const settingsPatchSchema = z
   .object({ settings: z.record(z.string(), z.unknown()), version: z.number().int().min(0) })
   .strict();
+
+/** The TES admin's tenant list (M2-7 fix 2): search and paging on the server, at most 100 a page. */
+export const tenantsQuerySchema = z
+  .object({
+    /** Matches the name or the legal name. */
+    search: z.string().trim().max(200).optional(),
+    status: z.enum(['active', 'suspended']).optional(),
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .strict();
+export type TenantsQuery = z.infer<typeof tenantsQuerySchema>;

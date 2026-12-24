@@ -110,6 +110,7 @@ const SHARED_NAMES = [
   'cancelChangeSchema',
   'OWNERSHIP_CHANGE_STATUSES',
   'ownershipChangesQuerySchema',
+  'tenantsQuerySchema',
 ];
 const sharedCopyBan = [
   {

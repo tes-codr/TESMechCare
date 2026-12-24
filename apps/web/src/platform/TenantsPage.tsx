@@ -1,26 +1,60 @@
-import { Group, Stack } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { Group, SimpleGrid, Stack } from '@mantine/core';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api, describeError } from '../access/api';
-import { BodyText, Button, Notice, PageHeader, Panel, StatusBadge } from '../components';
+import {
+  BodyText,
+  Button,
+  Notice,
+  PageHeader,
+  Panel,
+  SelectField,
+  StatusBadge,
+  TextField,
+} from '../components';
 import { type TenantSummary, V1_MODULE_OPTIONS, when } from './tenants';
 
 // Tenants (TES admin, M1-10): every tenant with its status and modules. Tenant, module and
-// status fields only, never a tenant's business data (rule 10).
+// status fields only, never a tenant's business data (rule 10). Search and paging on the server
+// (M2-7 fix 2), so the list stays quick with many tenants.
 
+const PAGE_SIZE = 25;
 const moduleName = (code: string) => V1_MODULE_OPTIONS.find((m) => m.code === code)?.name ?? code;
+
+interface Page {
+  items: TenantSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
 
 export function TenantsPage() {
   const navigate = useNavigate();
-  const [tenants, setTenants] = useState<TenantSummary[] | undefined>();
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<Page | undefined>();
   const [error, setError] = useState<string | undefined>();
 
-  useEffect(() => {
-    api<{ tenants: TenantSummary[] }>('GET', '/platform/tenants')
-      .then((r) => setTenants(r.tenants))
-      .catch((caught: unknown) => setError(describeError(caught)));
-  }, []);
+  const load = useCallback(async () => {
+    const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+    if (search.trim() !== '') query.set('search', search.trim());
+    if (status !== '') query.set('status', status);
+    try {
+      setResult(await api<Page>('GET', `/platform/tenants?${query.toString()}`));
+      setError(undefined);
+    } catch (caught) {
+      setError(describeError(caught));
+    }
+  }, [search, status, page]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 250);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  const first = result ? (result.page - 1) * result.pageSize + 1 : 0;
+  const last = result ? Math.min(result.total, result.page * result.pageSize) : 0;
   return (
     <Stack gap="lg" maw={960}>
       <PageHeader
@@ -30,15 +64,48 @@ export function TenantsPage() {
           <Button onClick={() => void navigate('/platform/tenants/new')}>Create tenant</Button>
         }
       />
+      <Panel>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <TextField
+            label="Search"
+            name="search"
+            type="search"
+            placeholder="Name or legal name"
+            value={search}
+            onChange={(v) => {
+              setSearch(v);
+              setPage(1);
+            }}
+          />
+          <SelectField
+            label="Status"
+            name="status"
+            value={status}
+            onChange={(v) => {
+              setStatus(v);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'Any' },
+              { value: 'active', label: 'Active' },
+              { value: 'suspended', label: 'Suspended' },
+            ]}
+          />
+        </SimpleGrid>
+      </Panel>
       {error !== undefined && <Notice tone="error">{error}</Notice>}
-      {tenants === undefined && error === undefined && <BodyText dimmed>Loading…</BodyText>}
-      {tenants?.length === 0 && (
+      {result === undefined && error === undefined && <BodyText dimmed>Loading…</BodyText>}
+      {result?.items.length === 0 && (
         <Panel>
-          <BodyText>No tenants yet. Create the first one.</BodyText>
+          <BodyText>
+            {search === '' && status === ''
+              ? 'No tenants yet. Create the first one.'
+              : 'No tenants match. Change the search.'}
+          </BodyText>
         </Panel>
       )}
       <Stack gap="sm" component="ul" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-        {tenants?.map((t) => (
+        {result?.items.map((t) => (
           <li key={t.id} data-tenant={t.name}>
             <Panel>
               <Group justify="space-between" wrap="wrap" gap="sm">
@@ -65,6 +132,23 @@ export function TenantsPage() {
           </li>
         ))}
       </Stack>
+      {result !== undefined && result.total > 0 && (
+        <Group justify="space-between">
+          <BodyText dimmed size="sm">{`Showing ${first}–${last} of ${result.total}`}</BodyText>
+          <Group gap="xs">
+            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={last >= result.total}
+              onClick={() => setPage(page + 1)}
+            >
+              Next
+            </Button>
+          </Group>
+        </Group>
+      )}
     </Stack>
   );
 }

@@ -766,10 +766,9 @@ describe('rule 10 and D-068 (3): TES admin screens show no business data; each s
       JSON.stringify((await tesBrowser.call('GET', '/platform/tenants')).body);
     expect(text).not.toContain(body.firstAdmin.email);
     expect(text).not.toContain('First Admin');
-    const list = (await tesBrowser.call('GET', '/platform/tenants')).body['tenants'] as Record<
-      string,
-      unknown
-    >[];
+    const list = (
+      await tesBrowser.call('GET', `/platform/tenants?search=${encodeURIComponent(body.name)}`)
+    ).body['items'] as Record<string, unknown>[];
     expect(Object.keys(list.find((t) => t['id'] === body.id) ?? {}).sort()).toEqual([
       'activeModules',
       'createdAt',
@@ -813,5 +812,35 @@ describe('rule 10 and D-068 (3): TES admin screens show no business data; each s
       expect(response.status, `${method} ${path}`).toBe(403);
       expect(response.body.code).toBe('PERMISSION_DENIED');
     }
+  });
+});
+
+describe('M2-7 fix 2, FR-PLT-001: the tenant list is searched and paged on the server', () => {
+  it('500 tenants: at most 100 a page, in name order, with the total; search and status filter', async () => {
+    const marker = `Paging ${randomUUID().slice(0, 6)}`;
+    // Suspended, so the hourly ownership job does not visit them.
+    await pools.platform.query(
+      `INSERT INTO app.tenants (id, name, status)
+       SELECT gen_random_uuid(), $1 || ' ' || lpad(g::text, 3, '0'), 'suspended'
+       FROM generate_series(1, 500) g`,
+      [marker],
+    );
+    const page = async (query: string) => {
+      const got = await tesBrowser.call('GET', `/platform/tenants?${query}`);
+      expect(got.status, JSON.stringify(got.body)).toBe(200);
+      return got.body as { items: { name: string }[]; total: number; page: number };
+    };
+    const search = `search=${encodeURIComponent(marker)}`;
+    const first = await page(`${search}&pageSize=100`);
+    expect(first.total).toBe(500);
+    expect(first.items).toHaveLength(100);
+    expect(first.items[0]?.name).toBe(`${marker} 001`);
+    const fifth = await page(`${search}&pageSize=100&page=5`);
+    expect(fifth.items.map((t) => t.name).at(-1)).toBe(`${marker} 500`);
+    expect((await page(`${search}&pageSize=100&page=6`)).items).toEqual([]);
+    expect((await page(`${search}&status=active`)).total).toBe(0);
+    expect((await page(`search=${encodeURIComponent(`${marker} 25`)}`)).total).toBe(10); // 250-259
+    const tooMany = await tesBrowser.call('GET', `/platform/tenants?${search}&pageSize=101`);
+    expect(tooMany.status).toBe(400);
   });
 });

@@ -1,7 +1,15 @@
 import { Group, Stack } from '@mantine/core';
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, describeError } from '../access/api';
-import { Button, Notice, PageHeader, Panel, SelectField, TextAreaField } from '../components';
+import {
+  Button,
+  Notice,
+  PageHeader,
+  Panel,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '../components';
 import type { TenantSummary } from '../platform/tenants';
 import { AuditList, type AuditPage, NO_FILTERS, filterQuery } from './AuditList';
 
@@ -22,11 +30,18 @@ function TenantRead() {
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
+  const [find, setFind] = useState('');
+  // The first 100 matches by name; the search narrows them (the list is paged, M2-7 fix 2).
   useEffect(() => {
-    api<{ tenants: TenantSummary[] }>('GET', '/platform/tenants')
-      .then((r) => setTenants(r.tenants))
-      .catch(() => undefined);
-  }, []);
+    const query = new URLSearchParams({ pageSize: '100' });
+    if (find.trim() !== '') query.set('search', find.trim());
+    const timer = setTimeout(() => {
+      api<{ items: TenantSummary[] }>('GET', `/platform/tenants?${query.toString()}`)
+        .then((r) => setTenants(r.items))
+        .catch(() => undefined);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [find]);
 
   useEffect(() => {
     if (!reading) return;
@@ -63,6 +78,13 @@ function TenantRead() {
       >
         <form onSubmit={submit} noValidate aria-label="Read an organisation's audit log">
           <Stack gap="md">
+            <TextField
+              label="Find organisation"
+              name="findTenant"
+              type="search"
+              value={find}
+              onChange={setFind}
+            />
             <SelectField
               label="Organisation"
               name="tenantId"

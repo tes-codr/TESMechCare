@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Put,
   Req,
 } from '@nestjs/common';
@@ -26,6 +27,7 @@ import {
   profilePatchSchema,
   settingsPatchSchema,
   statusChangeSchema,
+  tenantsQuerySchema,
 } from '@machinecare/shared';
 import { TenantAdminService } from './tenant-admin.service.js';
 import { TenantsService } from './tenants.service.js';
@@ -63,8 +65,8 @@ export class PlatformTenantsController {
 
   @Get()
   @RequirePlatformPermission('platform.tenants.view')
-  async list(@Req() request: Request) {
-    return { tenants: await this.tenants.list(platformAdmin(request)) };
+  list(@Query() query: unknown, @Req() request: Request) {
+    return this.tenants.list(platformAdmin(request), tenantsQuerySchema.parse(query));
   }
 
   @Post()

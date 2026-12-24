@@ -5,6 +5,7 @@ import {
   entitled,
   readCatalogue,
 } from '../../common/access/modules.js';
+import type { TenantsQuery } from '@machinecare/shared';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import { queueAuthEmail } from '../../common/auth-email/outbox.js';
 import type { AuthServiceOptions } from '../../common/auth/auth.service.js';
@@ -90,23 +91,38 @@ export class TenantsService {
     this.firstAdminSends = new InvitationSendLimiter(options.redis, options.limiterPrefix);
   }
 
-  list(adminId: string): Promise<TenantSummary[]> {
+  /** One page of tenants, by name; search and status filter on the server (M2-7 fix 2). */
+  list(adminId: string, query: TenantsQuery) {
+    const search = query.search ? `%${query.search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` : null;
+    const status = query.status ?? null;
     return withPlatformAdmin(this.options.platform, adminId, async (tx) => {
       const rows = await tx.$queryRaw<
-        { id: string; name: string; status: string; created_at: Date; modules: string[] }[]
+        {
+          id: string;
+          name: string;
+          status: string;
+          created_at: Date;
+          modules: string[];
+          total: number;
+        }[]
       >`
         SELECT t.id::text AS id, t.name, t.status, t.created_at,
                coalesce(array_agg(m.module_code ORDER BY m.module_code)
-                        FILTER (WHERE m.state = 'active'), '{}') AS modules
+                        FILTER (WHERE m.state = 'active'), '{}') AS modules,
+               count(*) OVER ()::int AS total
         FROM app.tenants t LEFT JOIN app.tenant_modules m ON m.tenant_id = t.id
-        GROUP BY t.id ORDER BY t.name, t.id`;
-      return rows.map((r) => ({
+        WHERE (${search}::text IS NULL OR t.name ILIKE ${search} OR t.legal_name ILIKE ${search})
+          AND (${status}::text IS NULL OR t.status = ${status})
+        GROUP BY t.id ORDER BY lower(t.name), t.id
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`;
+      const items: TenantSummary[] = rows.map((r) => ({
         id: r.id,
         name: r.name,
         status: r.status,
         createdAt: r.created_at,
         activeModules: r.modules,
       }));
+      return { items, total: rows[0]?.total ?? 0, page: query.page, pageSize: query.pageSize };
     });
   }
 
