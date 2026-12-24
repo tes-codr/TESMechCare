@@ -30,11 +30,9 @@ async function call(page: Page, method: 'GET' | 'POST', path: string, data?: unk
   return response.json() as Promise<unknown>;
 }
 
-/** A value for the "Read at" field: `hours` hours ago, in the browser's local time. */
+/** A value for the "Read at" field: `hours` hours ago, in the company's time zone (IST). */
 function localTime(hoursAgo: number): string {
-  const d = new Date(Date.now() - hoursAgo * 3_600_000);
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
+  return new Date(Date.now() - hoursAgo * 3_600_000 + 5.5 * 3_600_000).toISOString().slice(0, 16);
 }
 
 async function record(page: Page, value: string, hoursAgo: number) {

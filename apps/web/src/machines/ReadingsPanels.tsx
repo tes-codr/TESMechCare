@@ -15,6 +15,7 @@ import {
   TextField,
 } from '../components';
 import type { ReadingParameter } from '../catalogue/catalogue';
+import { nowInZone, zonedToIso } from '../forms/time';
 import { check } from '../forms/validate';
 import type { MachineDetail } from './machines';
 
@@ -88,13 +89,6 @@ const at = (iso: string, timeZone?: string) =>
     ...(timeZone !== undefined && { timeZone }),
   });
 
-/** Now as the value of a date-and-time field (the browser's local time). */
-const nowLocal = () => {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
-};
-
 // --- readings on the machine passport ----------------------------------------------------------
 
 export function ReadingsPanel({
@@ -115,7 +109,8 @@ export function ReadingsPanel({
   const [readings, setReadings] = useState<Paged<Reading> | undefined>();
   const [parameterId, setParameterId] = useState('');
   const [value, setValue] = useState('');
-  const [observed, setObserved] = useState(nowLocal);
+  // Typed in the company's time zone (shown next to the field), not the device's.
+  const [observed, setObserved] = useState('');
   const [id, setId] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string }>();
@@ -131,6 +126,10 @@ export function ReadingsPanel({
   useEffect(() => {
     void load();
   }, [load]);
+  const timeZone = readings?.timeZone;
+  useEffect(() => {
+    if (timeZone !== undefined) setObserved((current) => current || nowInZone(timeZone));
+  }, [timeZone]);
   useEffect(() => {
     if (!canRecord) return;
     api<ReadingParameter[]>('GET', '/reading-parameters')
@@ -154,7 +153,7 @@ export function ReadingsPanel({
       parameterId,
       value: value.trim() === '' ? Number.NaN : Number(value),
       unit: parameter?.unit ?? '',
-      observedAt: observed === '' ? '' : new Date(observed).toISOString(),
+      observedAt: zonedToIso(observed, timeZone ?? 'Asia/Kolkata'),
     };
     const checked = check(newReadingSchema, body);
     setErrors(checked.ok ? {} : checked.errors);
@@ -171,7 +170,7 @@ export function ReadingsPanel({
             : 'Reading saved.',
       });
       setValue('');
-      setObserved(nowLocal());
+      setObserved(nowInZone(timeZone ?? 'Asia/Kolkata'));
       setId(crypto.randomUUID());
       await load();
       onRecorded();
@@ -210,6 +209,7 @@ export function ReadingsPanel({
               <TextField
                 label="Read at"
                 name="observedAt"
+                {...(timeZone !== undefined && { description: `Time in ${timeZone}` })}
                 type="datetime-local"
                 value={observed}
                 onChange={setObserved}
