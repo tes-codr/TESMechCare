@@ -94,7 +94,8 @@ export class ObjectStorage {
   async downloadLink(
     key: string,
     filename: string,
-    contentType: string,
+    /** null keeps the stored type (the public card's logo, M2-9). */
+    contentType: string | null,
     inline: boolean,
   ): Promise<SignedLink> {
     const safe = filename.replace(/["\\\r\n]/g, '_');
@@ -103,7 +104,7 @@ export class ObjectStorage {
       new GetObjectCommand({
         Bucket: this.config.bucket,
         Key: key,
-        ResponseContentType: contentType,
+        ...(contentType !== null && { ResponseContentType: contentType }),
         ResponseContentDisposition: `${inline ? 'inline' : 'attachment'}; filename="${safe}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
       }),
       { expiresIn: this.config.linkSeconds },

@@ -118,6 +118,9 @@ const SHARED_NAMES = [
   'readingsQuerySchema',
   'readingsToReviewQuerySchema',
   'timelineQuerySchema',
+  'qrIssueSchema',
+  'qrRemoveSchema',
+  'qrLabelsSchema',
 ];
 const sharedCopyBan = [
   {

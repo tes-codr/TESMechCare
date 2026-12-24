@@ -215,3 +215,16 @@ export const machinesQuerySchema = z
   })
   .strict();
 export type MachinesQuery = z.infer<typeof machinesQuerySchema>;
+
+// --- QR labels (M2-9) -------------------------------------------------------------------------
+
+/** Issue a label, or replace it: replacing needs a reason. */
+export const qrIssueSchema = z.object({ reason: z.string().trim().max(300).optional() }).strict();
+/** Withdraw a label: a reason is required (rule 7). */
+export const qrRemoveSchema = z
+  .object({ reason: z.string().trim().min(1, 'Say why the label is removed').max(300) })
+  .strict();
+/** An A4 sheet holds 24 labels; up to 5 sheets at once. */
+export const qrLabelsSchema = z
+  .object({ machineIds: z.array(z.uuid()).min(1, 'Choose at least one machine').max(120) })
+  .strict();
