@@ -545,6 +545,86 @@ describe('M2-7 when a transfer applies (rule 4, D-026, D-051)', () => {
   });
 });
 
+describe('M2-7 fix 1: a cancelled transfer keeps nothing', () => {
+  const kept = async (o: Org, attachment: string) =>
+    (
+      await inTenant<{ kept_after_transfer: boolean }>(
+        pools,
+        o.tenant,
+        'SELECT kept_after_transfer FROM app.attachments WHERE id = $1',
+        [attachment],
+      )
+    )[0]?.kept_after_transfer;
+
+  it('D-051: tick, cancel, then transfer to a different owner, who does not see the document', async () => {
+    const o = await org();
+    const id = await machine(o);
+    const doc = await attach(o, id, 'Service manual');
+    const c = await newCustomer(o.admin, 'Owner C');
+    const waiting = await transfer(o.admin, id, {
+      version: await version(o.admin, id),
+      toCustomerId: o.b.id,
+      toSiteId: o.b.sites[0],
+      effectiveDate: later().date,
+      keepDocumentIds: [doc],
+    });
+    expect(waiting.status, JSON.stringify(waiting.body)).toBe(200);
+    expect(await kept(o, doc)).toBe(true);
+    const cancelled = await o.admin.call(
+      'POST',
+      `/ownership-changes/${waiting.body['changeId'] as string}/cancel`,
+      { version: 1, reason: 'Buyer withdrew' },
+    );
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    expect(await kept(o, doc)).toBe(false);
+    expect(await actions(o.tenant, id)).toContain('attachment.keep_after_transfer');
+    // The next transfer does not mention documents: nothing carries over.
+    const now = await transfer(o.admin, id, {
+      version: await version(o.admin, id),
+      toCustomerId: c.id,
+      toSiteId: c.sites[0],
+    });
+    expect(now.status, JSON.stringify(now.body)).toBe(200);
+    await withTenant(app, o.tenant, async (tx) => {
+      expect(await customerDocuments(tx, c.id, id)).toEqual([]);
+    });
+  });
+
+  it('D-051: a transfer the job cancels for review also clears the documents it kept', async () => {
+    const o = await org();
+    const id = await machine(o);
+    const doc = await attach(o, id, 'Wiring diagram');
+    const c = await newCustomer(o.admin, 'Owner C');
+    const { date, midnight } = later();
+    expect(
+      (
+        await transfer(o.admin, id, {
+          version: await version(o.admin, id),
+          toCustomerId: o.b.id,
+          toSiteId: o.b.sites[0],
+          effectiveDate: date,
+          keepDocumentIds: [doc],
+        })
+      ).status,
+    ).toBe(200);
+    // Sold to C meanwhile, without touching the documents: the waiting change no longer fits.
+    expect(
+      (
+        await transfer(o.admin, id, {
+          version: await version(o.admin, id),
+          toCustomerId: c.id,
+          toSiteId: c.sites[0],
+        })
+      ).status,
+    ).toBe(200);
+    expect(await job(o, new Date(midnight.getTime() + 60_000))).toEqual({
+      applied: 0,
+      cancelledForReview: 1,
+    });
+    expect(await kept(o, doc)).toBe(false);
+  });
+});
+
 // --- rules 5 to 8 ------------------------------------------------------------------------------
 
 describe('M2-7 distributor, replace and retire (rules 5-7)', () => {

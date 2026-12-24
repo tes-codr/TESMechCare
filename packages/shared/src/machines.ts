@@ -154,7 +154,11 @@ export const transferSchema = z
     toSiteId: z.uuid().nullable().optional(),
     effectiveDate,
     reason,
-    /** Documents that stay visible to the new owner (kept_after_transfer). */
+    /**
+     * Documents that stay visible to the new owner (kept_after_transfer): the full choice; those
+     * left out are not kept. Omitted leaves the documents as they are. Cleared again if the
+     * transfer is cancelled.
+     */
     keepDocumentIds: z.array(z.uuid()).max(200).optional(),
   })
   .strict();

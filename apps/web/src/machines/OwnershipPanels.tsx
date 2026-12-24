@@ -374,14 +374,23 @@ function TransferForm({
   const [now, setNow] = useState(true);
   const [date, setDate] = useState('');
   const [reason, setReason] = useState('');
-  const [docs, setDocs] = useState<{ id: string; title: string }[]>([]);
+  const [docs, setDocs] = useState<{ id: string; title: string; kept_after_transfer: boolean }[]>(
+    [],
+  );
   const [keep, setKeep] = useState<Set<string>>(new Set());
   const { setErrors, err, errors } = useErrors();
   const customers = useCustomers(find, [m.owner.id]);
   const sites = useSites([to]);
   useEffect(() => {
-    api<{ id: string; title: string }[]>('GET', `/machines/${m.id}/attachments`)
-      .then(setDocs)
+    // The documents ticked now are shown ticked, so nothing carries over unseen (fix 1).
+    api<{ id: string; title: string; kept_after_transfer: boolean }[]>(
+      'GET',
+      `/machines/${m.id}/attachments`,
+    )
+      .then((found) => {
+        setDocs(found);
+        setKeep(new Set(found.filter((d) => d.kept_after_transfer).map((d) => d.id)));
+      })
       .catch(() => setDocs([]));
   }, [m.id]);
   // The new owner's first site is filled in.

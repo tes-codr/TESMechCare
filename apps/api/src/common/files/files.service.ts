@@ -348,9 +348,12 @@ export class FilesService {
           content_type: string;
           size: number;
           scan_status: string;
+          /** Stays visible to the next owner after a transfer (M2-7). */
+          kept_after_transfer: boolean;
         }[]
       >`
         SELECT a.id::text AS id, a.file_id::text AS file_id, a.category, a.title, a.version, a.created_at,
+               a.kept_after_transfer,
                f.original_filename AS filename, coalesce(f.detected_mime, f.declared_mime) AS content_type,
                f.size, f.scan_status
         FROM app.attachments a JOIN app.files f ON f.id = a.file_id

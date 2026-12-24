@@ -294,6 +294,48 @@ export class OwnershipRules {
       `Needs review: ${why}`,
       { type: 'ownership_change', id: change.id },
     );
+    await this.clearKept(tx, { tenantId, userId: null }, m.id, [change.id]);
+  }
+
+  /**
+   * A cancelled transfer leaves nothing behind (owner's M2-7 fix 1): the documents it ticked to
+   * stay visible to the new owner go back to not kept, audited. The ticked documents are in the
+   * scheduling audit entry (`kept_document_ids`), since the history row has no place for them.
+   */
+  async clearKept(
+    tx: Tx,
+    actor: EventActor & { requestId?: string },
+    machineId: string,
+    changeIds: string[],
+  ): Promise<string[]> {
+    if (changeIds.length === 0) return [];
+    const cleared = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE app.attachments SET kept_after_transfer = false, updated_at = now(), version = version + 1
+      WHERE machine_id = ${machineId}::uuid AND kept_after_transfer
+        AND id::text IN (
+          SELECT jsonb_array_elements_text(a.after -> 'kept_document_ids') FROM app.audit_log a
+          WHERE a.action = 'machine.transfer_schedule' AND a.entity_id = ${machineId}::uuid
+            AND a.after ->> 'change_id' = ANY(${changeIds}::text[]))
+      RETURNING id::text AS id`;
+    if (cleared.length > 0) {
+      await this.audit.record(
+        tx,
+        {
+          tenantId: actor.tenantId,
+          kind: actor.userId === null ? 'system' : 'user',
+          ...(actor.userId !== null && { userId: actor.userId }),
+          ...(actor.requestId !== undefined && { requestId: actor.requestId }),
+        },
+        {
+          action: 'attachment.keep_after_transfer',
+          entityType: 'machine',
+          entityId: machineId,
+          reason: 'The transfer that kept these documents was cancelled',
+          after: { cleared: cleared.map((c) => c.id), cancelled_change_ids: changeIds },
+        },
+      );
+    }
+    return cleared.map((c) => c.id);
   }
 
   /** Cancels every waiting change of a machine (retire, replace), with the reason. */
@@ -326,6 +368,12 @@ export class OwnershipRules {
         },
       );
     }
+    await this.clearKept(
+      tx,
+      actor,
+      machineId,
+      cancelled.map((c) => c.id),
+    );
     return cancelled.length;
   }
 }

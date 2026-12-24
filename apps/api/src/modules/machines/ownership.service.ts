@@ -165,6 +165,7 @@ export class OwnershipService {
     change: ChangeRequest,
     at: Date | null,
     reason: string,
+    kept: string[] = [],
   ) {
     const plan = await this.rules.plan(tx, m, change);
     if (!plan.ok) throw invalid(plan.path, plan.why);
@@ -195,6 +196,8 @@ export class OwnershipService {
         to_customer_id: change.toCustomerId,
         to_site_id: change.toSiteId,
         effective_at: at.toISOString(),
+        // Read back if the change is cancelled, to clear what it ticked (fix 1).
+        kept_document_ids: kept,
       },
     });
     await writeMachineEvent(
@@ -216,7 +219,10 @@ export class OwnershipService {
       const m = await this.target(tx, scope, id, input.version);
       await this.customers.customerInScope(tx, scope, input.toCustomerId);
       const at = await this.effectiveAt(tx, input.effectiveDate);
-      await this.keepDocuments(tx, actor, id, input.keepDocumentIds ?? []);
+      // Omitted: the documents stay as they are; the form always sends the full choice.
+      if (input.keepDocumentIds !== undefined) {
+        await this.keepDocuments(tx, actor, id, input.keepDocumentIds);
+      }
       return this.change(
         tx,
         actor,
@@ -224,6 +230,7 @@ export class OwnershipService {
         { kind: 'owner', toCustomerId: input.toCustomerId, toSiteId: input.toSiteId ?? null },
         at,
         input.reason,
+        input.keepDocumentIds ?? [],
       );
     });
   }
@@ -502,6 +509,7 @@ export class OwnershipService {
         `Waiting change cancelled: ${input.reason}`,
         { type: 'ownership_change', id: changeId },
       );
+      await this.rules.clearKept(tx, actor, m.id, [changeId]);
       return { id: changeId, cancelled: true };
     });
   }
