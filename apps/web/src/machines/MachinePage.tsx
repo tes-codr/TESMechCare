@@ -28,6 +28,7 @@ import {
   statusOf,
 } from './machines';
 import { DistributorPanel, EndOfServicePanel, OwnershipPanel } from './OwnershipPanels';
+import { QrPanel } from './QrPages';
 import { ReadingsPanel, TimelinePanel } from './ReadingsPanels';
 
 // Machine passport (M2-6): status and the next action first (approve, reject, send again), then
@@ -276,6 +277,7 @@ export function MachinePage() {
 
       <OwnershipPanel machine={m} act={act} busy={busy} reloadKey={saved} />
       <DistributorPanel machine={m} act={act} busy={busy} />
+      <QrPanel machine={m} />
 
       {editing === 'configuration' ? (
         <ConfigurationForm

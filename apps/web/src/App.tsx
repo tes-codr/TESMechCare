@@ -20,6 +20,7 @@ import { CustomersPage } from './customers/CustomersPage';
 import { MachinePage } from './machines/MachinePage';
 import { MachinesPage } from './machines/MachinesPage';
 import { ChangesToReviewPage } from './machines/OwnershipPanels';
+import { PrintLabelsPage, ScannedLabelPage } from './machines/QrPages';
 import { ReadingsToReviewPage } from './machines/ReadingsPanels';
 import { RegisterMachinePage } from './machines/RegisterMachinePage';
 import { CompanyProfilePage } from './organisation/CompanyProfilePage';
@@ -108,7 +109,9 @@ function SignedInLayout({ children }: { children: ReactNode }) {
       item.href === location.pathname ||
       (item.href === '/catalogue' && location.pathname.startsWith('/catalogue/')) ||
       (item.href === '/machines' &&
-        /^\/machines\/(new|changes-to-review|[0-9a-f-]{36})$/.test(location.pathname)) ||
+        /^\/machines\/(new|changes-to-review|labels\/print|[0-9a-f-]{36})$/.test(
+          location.pathname,
+        )) ||
       (item.href === '/customers' && location.pathname.startsWith('/customers/')) ||
       (item.href === '/people' && /^\/people\/[0-9a-f-]{36}$/.test(location.pathname)) ||
       (item.href === '/platform/tenants' &&
@@ -172,6 +175,8 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+      {/* A scanned QR label (M2-9): public card, or the machine when signed in. */}
+      <Route path="/q/:token" element={<ScannedLabelPage />} />
       <Route path="/choose-organisation" element={signedIn(<ChooseOrganisationPage />, false)} />
       <Route path="/account" element={signedIn(<AccountPage />)} />
       <Route path="/platform/tenants" element={platform(<TenantsPage />)} />
@@ -188,6 +193,7 @@ export function AppRoutes() {
       <Route path="/machines/new" element={tenant(<RegisterMachinePage />)} />
       <Route path="/machines/changes-to-review" element={tenant(<ChangesToReviewPage />)} />
       <Route path="/machines/readings-to-review" element={tenant(<ReadingsToReviewPage />)} />
+      <Route path="/machines/labels/print" element={tenant(<PrintLabelsPage />)} />
       <Route path="/machines/:id" element={tenant(<MachinePage />)} />
       <Route path="/catalogue" element={tenant(<CataloguePage />)} />
       <Route path="/catalogue/models/:id" element={tenant(<ModelPage />)} />

@@ -7,6 +7,7 @@ import { useSession } from '../access/session';
 import {
   BodyText,
   Button,
+  CheckboxField,
   Notice,
   PageHeader,
   Panel,
@@ -15,6 +16,7 @@ import {
   TextField,
 } from '../components';
 import { myKind } from '../people/people';
+import { printSheet } from './QrPages';
 import { type MachinesPage as Page, STATUS_FILTER_LABEL, serialText, statusOf } from './machines';
 
 // Machines (M2-6): search by serial, customer or model, filter by status, with paging on the
@@ -37,6 +39,10 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
   const [error, setError] = useState<string | undefined>();
   const can = (p: string) => me.permissions.includes(p);
   const browses = can('machines.browse');
+  // Choosing machines for a sheet of labels (M2-9).
+  const [choosing, setChoosing] = useState(false);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [printing, setPrinting] = useState(false);
 
   const load = useCallback(async () => {
     const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
@@ -92,7 +98,20 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
         {...(!approvals &&
           can('machines.manage') && {
             actions: (
-              <Button onClick={() => void navigate('/machines/new')}>Register machine</Button>
+              <Group gap="xs">
+                {myKind(me) !== 'distributor' && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setChoosing((on) => !on);
+                      setChosen(new Set());
+                    }}
+                  >
+                    {choosing ? 'Stop choosing' : 'Print labels'}
+                  </Button>
+                )}
+                <Button onClick={() => void navigate('/machines/new')}>Register machine</Button>
+              </Group>
             ),
           })}
       />
@@ -115,6 +134,27 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
               onClick={() => void navigate('/machines/changes-to-review')}
             >
               Review changes
+            </Button>
+          </Group>
+        </Notice>
+      )}
+      {choosing && (
+        <Notice tone="info">
+          <Group justify="space-between" wrap="wrap" gap="xs">
+            <span>
+              {`Choose machines for an A4 sheet of 3 × 8 labels. Machines that already have a label are left out; replace a label from its machine. ${chosen.size} chosen.`}
+            </span>
+            <Button
+              disabled={chosen.size === 0}
+              loading={printing}
+              onClick={() => {
+                setPrinting(true);
+                printSheet([...chosen], navigate)
+                  .catch((caught: unknown) => setError(describeError(caught)))
+                  .finally(() => setPrinting(false));
+              }}
+            >
+              {`Print labels for ${chosen.size}`}
             </Button>
           </Group>
         </Notice>
@@ -199,9 +239,26 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
                     ].join(' · ')}
                   </BodyText>
                 </Stack>
-                <Button variant="secondary" onClick={() => void navigate(`/machines/${m.id}`)}>
-                  Open
-                </Button>
+                <Group gap="xs">
+                  {choosing && m.approvalStatus === 'approved' && (
+                    <CheckboxField
+                      label="Choose"
+                      name={`choose-${m.id}`}
+                      checked={chosen.has(m.id)}
+                      onChange={(on) =>
+                        setChosen((all) => {
+                          const next = new Set(all);
+                          if (on) next.add(m.id);
+                          else next.delete(m.id);
+                          return next;
+                        })
+                      }
+                    />
+                  )}
+                  <Button variant="secondary" onClick={() => void navigate(`/machines/${m.id}`)}>
+                    Open
+                  </Button>
+                </Group>
               </Group>
             </Panel>
           </li>

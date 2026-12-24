@@ -25,7 +25,12 @@ const NEXT_PATH: Record<SignInNext, string> = {
 export function SignInPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const state = location.state as { notice?: string; invitationToken?: string } | null;
+  const state = location.state as {
+    notice?: string;
+    invitationToken?: string;
+    /** A scanned label (M2-9): back to it after signing in. Only /q/ pages, never another site. */
+    returnTo?: string;
+  } | null;
   const notice = state?.notice;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -55,6 +60,12 @@ export function SignInPage() {
           replace: true,
           state: { token: state.invitationToken },
         });
+      } else if (
+        next === 'home' &&
+        state?.returnTo &&
+        /^\/q\/[A-Za-z0-9_-]+$/.test(state.returnTo)
+      ) {
+        void navigate(state.returnTo, { replace: true });
       } else {
         void navigate(NEXT_PATH[next], { replace: true });
       }
