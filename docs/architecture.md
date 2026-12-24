@@ -1,6 +1,6 @@
 # MachineCare V1: Architecture
 
-Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-081).
+Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-082).
 **Schema:** M1's tables are created by one migration, `20261216120000_m1_platform`, reviewed and approved (D-064). It is frozen since 17-Dec-2026 (D-062): it is never edited, and every schema change, including changes to M1 tables, is a new migration. M2 to M6 tables are approved in principle. Each milestone creates its own migration, and the SQL is shown and approved before it is run.
 
 Contents: 1 Overview · 2 Modules · 3 Database schema · 4 Access rules · 5 API · 6 Background jobs · 7 Files · 8 Security · 9 Deployment and operations · 10 Screens · 11 Trade-offs · 12 Dependencies · 13 Milestone gates
@@ -395,7 +395,7 @@ All jobs carry `tenant_id`, run inside `withTenant()` and are safe to run twice.
 | AMC renewal reminders (from M4) | Worker | Daily (90/60/30/7, setting) | `reminders_sent` |
 | Warranty and AMC expiry status | Worker | Daily | Transition only if still active |
 | Apply transfers and payer reset (M2-7, D-079) | Worker (`mc_platform` to list tenants, then `mc_app` per tenant) | Every hour, one job per tenant | `applied_at`; under the machine lock; a change the machine no longer fits is cancelled for review |
-| CSV import | Worker | User request | Validated batch committed once |
+| CSV import dry run (M2-10, D-082) | Worker, `imports` queue, job per batch with its tenant | User request | Only a `validating` batch, under its row lock; the commit is a request, once, under the same lock |
 | Scan file (M5) | Worker | After upload; retried while scanner is down | Transition only from `pending` |
 | Back-scan existing files (M5 b) | Worker | Once | Only `not_scanned` files |
 | Convert customer photo (M5) | Worker | After clean scan | Skipped if converted file exists |
@@ -522,7 +522,7 @@ Tests: first admin; later admin; self-approval refused; inactive approver refuse
 | Staging (D-071, D-074) | A separate virtual machine or server with its own database, secrets and storage. **Demo data only, never real customer data.** Used to show and test releases. Admins may sign in without MFA there only when `ALLOW_ADMIN_WITHOUT_MFA=true`. The seed refuses to run on staging; how staging gets its first users is decided with the first staging deployment in M2 (status, T5) |
 | Containers | `api`, `worker`, `pdf-worker` (all from `apps/api`), `web` (static build), PostgreSQL, Redis, SeaweedFS, ClamAV (from M5), and one reverse proxy. **The reverse proxy is the only service open to the internet**, with HTTPS (certificate renewed automatically). PostgreSQL, Redis, the SeaweedFS admin and filer ports and the workers are never exposed; they listen on an internal network only. `TRUSTED_PROXIES` is the proxy's address |
 | Signed file links (D-074) | The proxy exposes only the SeaweedFS S3 endpoint, on its own host name (for example `files.<domain>`), so signed upload and download links work from a phone outside the office. Listing a bucket and anonymous access are refused there; only requests with a valid signature pass |
-| Worker connections (M2-7, D-079) | The `worker` container gets three database connection settings: `DATABASE_URL` (`mc_app`: the ownership job's work inside each tenant), `DATABASE_AUTH_URL` (`mc_auth`: sign-in emails) and `DATABASE_PLATFORM_URL` (`mc_platform`: listing active tenants for the hourly sweep), each from the secrets files. Plus `REDIS_URL`, `AUTH_EMAIL_KEYS`, `SMTP_*`, `EMAIL_FROM` and `APP_URL`. It never gets `mc_owner` |
+| Worker connections (M2-7, D-079) | The `worker` container gets three database connection settings: `DATABASE_URL` (`mc_app`: the ownership job's work inside each tenant), `DATABASE_AUTH_URL` (`mc_auth`: sign-in emails) and `DATABASE_PLATFORM_URL` (`mc_platform`: listing active tenants for the hourly sweep), each from the secrets files. Plus `REDIS_URL`, `AUTH_EMAIL_KEYS`, `SMTP_*`, `EMAIL_FROM`, `APP_URL`, and from M2-10 the storage settings (`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`), because import dry runs read the uploaded file. It never gets `mc_owner` |
 | Data services | Self-managed PostgreSQL 18; Redis; SeaweedFS (pinned) through standard S3 calls only; an SMTP server set in the environment (`SMTP_*`); ClamAV container from M5 |
 | Secrets | Files on the server readable only by the service account (mode 0600), passed to the containers as environment variables; never committed. The encryption keys (MFA, `AUTH_EMAIL_KEYS`) also have an offline copy kept apart from the server, so backups stay readable if the server is lost |
 | Migrations | Prisma migrations plus SQL for RLS, roles and functions; run by `mc_owner` before the new release starts. One migration per milestone's tables, SQL reviewed before it is run. Data migrations loop over tenants and set `app.tenant_id` per tenant (D-045). Applied migrations are never edited |

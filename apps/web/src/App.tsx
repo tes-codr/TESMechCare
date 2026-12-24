@@ -17,6 +17,7 @@ import { AppLayout, BodyText, Button, PageHeader } from './components';
 import { AddCustomerPage } from './customers/AddCustomerPage';
 import { CustomerPage } from './customers/CustomerPage';
 import { CustomersPage } from './customers/CustomersPage';
+import { ImportPage } from './imports/ImportPage';
 import { MachinePage } from './machines/MachinePage';
 import { MachinesPage } from './machines/MachinesPage';
 import { ChangesToReviewPage } from './machines/OwnershipPanels';
@@ -81,6 +82,9 @@ function SignedInLayout({ children }: { children: ReactNode }) {
             ? [{ label: 'Customers', href: '/customers' }]
             : []),
           ...(can('memberships.view') ? [{ label: 'People', href: '/people' }] : []),
+          ...((can('customers.manage') || can('machines.manage')) && me.modules.includes('REGISTRY')
+            ? [{ label: 'Import', href: '/imports' }]
+            : []),
           // Part of Machine Registry: shown only when that module is on (the API checks too).
           ...(can('catalogue.view') && me.modules.includes('REGISTRY')
             ? [{ label: 'Catalogue', href: '/catalogue' }]
@@ -195,6 +199,7 @@ export function AppRoutes() {
       <Route path="/machines/readings-to-review" element={tenant(<ReadingsToReviewPage />)} />
       <Route path="/machines/labels/print" element={tenant(<PrintLabelsPage />)} />
       <Route path="/machines/:id" element={tenant(<MachinePage />)} />
+      <Route path="/imports" element={tenant(<ImportPage />)} />
       <Route path="/catalogue" element={tenant(<CataloguePage />)} />
       <Route path="/catalogue/models/:id" element={tenant(<ModelPage />)} />
       <Route path="/people" element={tenant(<PeoplePage />)} />

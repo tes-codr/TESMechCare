@@ -16,6 +16,7 @@ import {
   TextField,
 } from '../components';
 import { myKind } from '../people/people';
+import { ExportButton } from '../imports/ImportPage';
 import { printSheet } from './QrPages';
 import { type MachinesPage as Page, STATUS_FILTER_LABEL, serialText, statusOf } from './machines';
 
@@ -110,6 +111,7 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
                     {choosing ? 'Stop choosing' : 'Print labels'}
                   </Button>
                 )}
+                <ExportButton kind="machines" />
                 <Button onClick={() => void navigate('/machines/new')}>Register machine</Button>
               </Group>
             ),

@@ -14,6 +14,7 @@ import {
   TextField,
 } from '../components';
 import { myKind } from '../people/people';
+import { ExportButton } from '../imports/ImportPage';
 import type { CustomerSummary } from './customers';
 
 // Customers (M2-4): the companies that own or operate your machines, with search and paging on
@@ -66,9 +67,14 @@ export function CustomersPage() {
             ? 'Customers your distributor added, and those of machines linked to you.'
             : 'The companies that own or operate your machines, with their sites and contacts.'
         }
-        {...(me.permissions.includes('customers.manage') && {
-          actions: <Button onClick={() => void navigate('/customers/new')}>Add customer</Button>,
-        })}
+        actions={
+          <Group gap="xs">
+            <ExportButton kind="customers" />
+            {me.permissions.includes('customers.manage') && (
+              <Button onClick={() => void navigate('/customers/new')}>Add customer</Button>
+            )}
+          </Group>
+        }
       />
       <Panel>
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
