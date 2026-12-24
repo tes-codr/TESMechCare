@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CUSTOMER_ROLES } from './roles.js';
 import { contactPhone } from './tenants.js';
 
 // Customer input (M2-4, FR-CUS-001 to FR-CUS-003, FR-CUS-005 V1 part, D-077). Strict objects:
@@ -150,3 +151,27 @@ export const customersQuerySchema = z
   })
   .strict();
 export type CustomersQuery = z.infer<typeof customersQuerySchema>;
+
+/**
+ * A customer's person (M2-11): registered with roles and site limits; invited with the portal
+ * (M5). No sites means every site of the customer.
+ */
+export const customerPersonSchema = z
+  .object({
+    id: z.uuid(),
+    name: required(200, 'Enter the name'),
+    email: z.email('Enter an email address').max(320),
+    phone: contactPhone.nullable().optional(),
+    roles: z.array(z.enum(CUSTOMER_ROLES)).min(1, 'Choose a role').max(2),
+    siteIds: z.array(z.uuid()).max(200).default([]),
+    canApproveEstimates: z.boolean().optional(),
+  })
+  .strict();
+export const customerPersonPatchSchema = z
+  .object({
+    version,
+    roles: z.array(z.enum(CUSTOMER_ROLES)).min(1, 'Choose a role').max(2).optional(),
+    siteIds: z.array(z.uuid()).max(200).optional(),
+    canApproveEstimates: z.boolean().optional(),
+  })
+  .strict();

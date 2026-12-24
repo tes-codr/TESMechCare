@@ -127,6 +127,9 @@ const SHARED_NAMES = [
   'IMPORT_ERROR_CODES',
   'startImportSchema',
   'commitImportSchema',
+  'CUSTOMER_ROLES',
+  'customerPersonSchema',
+  'customerPersonPatchSchema',
 ];
 const sharedCopyBan = [
   {

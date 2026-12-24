@@ -115,6 +115,7 @@ async function selectPeople(
         WHERE i.membership_id = m.id ORDER BY i.created_at DESC, i.id DESC LIMIT 1
       ) inv ON true
       WHERE (${scope.distributorId}::uuid IS NULL OR m.distributor_id = ${scope.distributorId}::uuid)
+        AND m.kind <> 'customer'
         AND (${filter.id ?? null}::uuid IS NULL OR m.id = ${filter.id ?? null}::uuid)
     )
     SELECT *, count(*) OVER ()::int AS total FROM people

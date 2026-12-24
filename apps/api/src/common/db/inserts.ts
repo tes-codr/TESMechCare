@@ -16,9 +16,11 @@ export interface NewMembership {
   tenantId: string;
   displayName: string;
   contactEmail: string;
-  kind: 'staff' | 'distributor';
+  kind: 'staff' | 'distributor' | 'customer';
   /** Required for distributor memberships, absent for staff (table CHECK). */
   distributorId?: string;
+  /** Required for customer memberships (M2-11), absent otherwise (table CHECK). */
+  customerId?: string;
   /** E.164, such as +919876543210. Contact only, never a sign-in name (D-072). */
   contactPhone?: string;
   canApproveEstimates?: boolean;
@@ -34,11 +36,11 @@ export async function insertMembership(tx: Tx, m: NewMembership): Promise<string
   const id = m.id ?? randomUUID();
   await tx.$executeRaw`
     INSERT INTO app.memberships
-      (id, tenant_id, display_name, contact_email, contact_phone, kind, distributor_id,
+      (id, tenant_id, display_name, contact_email, contact_phone, kind, distributor_id, customer_id,
        can_approve_estimates, created_by)
     VALUES
       (${id}::uuid, ${m.tenantId}::uuid, ${m.displayName}, ${normaliseEmail(m.contactEmail)}::app.citext,
-       ${m.contactPhone ?? null}, ${m.kind}, ${m.distributorId ?? null}::uuid,
+       ${m.contactPhone ?? null}, ${m.kind}, ${m.distributorId ?? null}::uuid, ${m.customerId ?? null}::uuid,
        ${m.canApproveEstimates ?? false}::boolean, ${m.createdBy ?? null}::uuid)`;
   return id;
 }

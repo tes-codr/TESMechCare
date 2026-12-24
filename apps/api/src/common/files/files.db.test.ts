@@ -382,9 +382,13 @@ describe('architecture 7.2, D-030: who may open a file', () => {
       (await pools.auth.query('SELECT * FROM app.accept_invitation($1, $2)', [hash, person.id]))
         .rowCount,
     ).toBe(1);
+    // Since M2-11 a customer membership gets no organisation session at all before the portal
+    // (M5), so every file call is refused before any file rule is reached.
     const c = browser();
-    expect((await c.signIn(person.email, person.password)).status).toBe(200);
-    expect((await c.call('GET', `/files/${up.id}`)).status).toBe(404);
+    expect((await c.signIn(person.email, person.password)).body['next']).toBe('no_tenant');
+    const read = await c.call('GET', `/files/${up.id}`);
+    expect(read.status).not.toBe(200);
+    expect(read.body.code).toBe('TENANT_NOT_CHOSEN');
     expect(
       (
         await c.call('POST', '/files', {
@@ -394,7 +398,7 @@ describe('architecture 7.2, D-030: who may open a file', () => {
           size: 10,
         })
       ).body.code,
-    ).toBe('PERMISSION_DENIED');
+    ).toBe('TENANT_NOT_CHOSEN');
   });
 
   it('removing a document hides it and stops others opening it; it is audited and never deleted', async () => {

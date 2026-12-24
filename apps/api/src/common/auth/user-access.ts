@@ -78,6 +78,8 @@ async function read(tx: Tx, userId: string): Promise<UserAccess | undefined> {
     FROM app.memberships m
     JOIN app.tenants t ON t.id = m.tenant_id
     LEFT JOIN app.membership_roles r ON r.membership_id = m.id AND r.tenant_id = m.tenant_id
+    -- Customer memberships sign in with the portal (M5); until then they are never offered.
+    WHERE m.kind <> 'customer'
     GROUP BY m.id, m.tenant_id, t.name, t.status, m.kind, m.display_name
     ORDER BY t.name, m.kind`;
   const settingsRows = await tx.$queryRaw<{ settings: unknown }[]>`

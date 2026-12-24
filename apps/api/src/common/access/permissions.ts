@@ -8,9 +8,15 @@
 // from platform_admins, never from a membership role. A tenant session holds only tenant
 // permissions and a TES admin session only platform permissions (require-permission.ts).
 
-import { DISTRIBUTOR_ROLES, ROLES, type Role, STAFF_ROLES } from '@machinecare/shared';
+import {
+  CUSTOMER_ROLES,
+  DISTRIBUTOR_ROLES,
+  ROLES,
+  type Role,
+  STAFF_ROLES,
+} from '@machinecare/shared';
 
-export { DISTRIBUTOR_ROLES, ROLES, STAFF_ROLES, type Role };
+export { CUSTOMER_ROLES, DISTRIBUTOR_ROLES, ROLES, STAFF_ROLES, type Role };
 
 /**
  * The role a tenant must always keep one active holder of (M1-11 rule 4). A rule about the
@@ -41,6 +47,8 @@ export const PERMISSIONS = [
   'memberships.change_distributor',
   'roles.assign_staff',
   'roles.assign_distributor',
+  /** M2-11: give a customer's people the customer roles. Tenant admin only; later customer admins (M5). */
+  'roles.assign_customer',
   'distributors.view',
   'distributors.manage',
   'teams.view',
@@ -198,6 +206,9 @@ export function canAssignRole(roles: readonly string[], role: string): boolean {
   }
   if ((DISTRIBUTOR_ROLES as readonly string[]).includes(role)) {
     return hasPermission(roles, 'roles.assign_distributor');
+  }
+  if ((CUSTOMER_ROLES as readonly string[]).includes(role)) {
+    return hasPermission(roles, 'roles.assign_customer');
   }
   return false;
 }

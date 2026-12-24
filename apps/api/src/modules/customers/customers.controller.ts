@@ -16,6 +16,8 @@ import {
 import {
   contactPatchSchema,
   customerPatchSchema,
+  customerPersonPatchSchema,
+  customerPersonSchema,
   customersQuerySchema,
   externalIdSchema,
   gstin,
@@ -30,6 +32,7 @@ import { RequireModule } from '../../common/access/modules.js';
 import { RequirePermission } from '../../common/access/require-permission.js';
 import type { RequestAuth } from '../../common/auth/auth.service.js';
 import type { RequestWithId } from '../../common/errors/request-id.js';
+import { CustomerPeopleService } from './customer-people.service.js';
 import { CustomersService } from './customers.service.js';
 
 // Customer endpoints (architecture 5, M2-4). Every endpoint needs the CUSTOMER module; reading
@@ -187,5 +190,56 @@ export class RelationshipsController {
   @RequirePermission('customers.manage')
   async remove(@Param('id', uuid) id: string, @Req() request: Request): Promise<void> {
     await this.customers.removeRelationship(authOf(request), id, requestId(request));
+  }
+}
+
+// A customer's people (M2-11): registered with roles and site limits; customer.manage holders
+// see them, the tenant admin gives the roles (roles.assign_customer); invited with the portal.
+@Controller('customers')
+@RequireModule('CUSTOMER')
+export class CustomerPeopleController {
+  constructor(@Inject(CustomerPeopleService) private readonly people: CustomerPeopleService) {}
+
+  @Get(':id/people')
+  @RequirePermission('customers.view')
+  list(@Param('id', uuid) id: string, @Req() request: Request) {
+    return this.people.list(authOf(request), id);
+  }
+
+  @Post(':id/people')
+  @HttpCode(201)
+  @RequirePermission('roles.assign_customer')
+  register(@Param('id', uuid) id: string, @Body() body: unknown, @Req() request: Request) {
+    return this.people.register(
+      authOf(request),
+      id,
+      customerPersonSchema.parse(body),
+      requestId(request),
+    );
+  }
+}
+
+@Controller('customer-people')
+@RequireModule('CUSTOMER')
+export class CustomerPersonController {
+  constructor(@Inject(CustomerPeopleService) private readonly people: CustomerPeopleService) {}
+
+  @Patch(':id')
+  @RequirePermission('roles.assign_customer')
+  update(@Param('id', uuid) id: string, @Body() body: unknown, @Req() request: Request) {
+    return this.people.update(
+      authOf(request),
+      id,
+      customerPersonPatchSchema.parse(body),
+      requestId(request),
+    );
+  }
+
+  /** Refused until the customer portal (M5). */
+  @Post(':id/invite')
+  @HttpCode(202)
+  @RequirePermission('roles.assign_customer')
+  invite(@Param('id', uuid) id: string, @Req() request: Request) {
+    return this.people.invite(authOf(request), id);
   }
 }
