@@ -46,6 +46,7 @@ Thumbs.db
 !deploy/.env.server.example
 # Generated from .env by `pnpm setup:local`
 docker/seaweedfs/s3.json
+docker/mailpit/auth.txt
 
 # Review hand-offs for the product owner (local only). Anchored, so .claude/skills/review/ is kept.
 /review/

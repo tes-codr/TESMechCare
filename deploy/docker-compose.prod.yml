@@ -27,7 +27,10 @@ x-app-environment: &app-environment
   S3_FORCE_PATH_STYLE: 'true'
   SMTP_HOST: ${SMTP_HOST:?}
   SMTP_PORT: ${SMTP_PORT:-587}
-  EMAIL_FROM: ${EMAIL_FROM:?}
+  # starttls or implicit; the certificate is always verified (D-086). The login comes from the
+  # secrets files smtp_user and smtp_password when they exist.
+  SMTP_TLS: ${SMTP_TLS:-starttls}
+  SMTP_FROM: ${SMTP_FROM:?}
   PWNED_PASSWORDS_URL: ${PWNED_PASSWORDS_URL:-https://api.pwnedpasswords.com/range/}
   ALLOW_ADMIN_WITHOUT_MFA: ${ALLOW_ADMIN_WITHOUT_MFA:-false}
   # Read by deploy/app-entrypoint.sh from the secrets files and turned into the variables the

@@ -30,6 +30,15 @@ S3_SECRET_ACCESS_KEY="$S3_KEY_VALUE"
 export DATABASE_URL DATABASE_AUTH_URL DATABASE_PLATFORM_URL DATABASE_DISPATCH_URL
 export AUTH_EMAIL_KEYS S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
 
+# The SMTP relay's login (D-086), when the relay needs one: both files or neither.
+if [ -r "$dir/smtp_user" ] || [ -r "$dir/smtp_password" ]; then
+  SMTP_USER_VALUE="$(secret smtp_user)"
+  SMTP_LOGIN_VALUE="$(secret smtp_password)"
+  SMTP_USER="$SMTP_USER_VALUE"
+  SMTP_PASSWORD="$SMTP_LOGIN_VALUE"
+  export SMTP_USER SMTP_PASSWORD
+fi
+
 run_as=machinecare
 if [ "${MACHINECARE_TOOLS:-}" = "true" ]; then
   # The tools image only: migrations run as mc_owner; the staging demo command also needs the

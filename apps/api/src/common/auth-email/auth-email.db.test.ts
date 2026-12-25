@@ -8,6 +8,7 @@ import {
   type OutgoingEmail,
   PermanentEmailError,
   TemporaryEmailError,
+  smtpConfigFromEnv,
   smtpMailer,
 } from './mailer.js';
 import { type QueueAuthEmail, queueAuthEmail } from './outbox.js';
@@ -490,11 +491,8 @@ describe('end to end: BullMQ, Redis and Mailpit (D-049)', () => {
       processor: new AuthEmailProcessor({
         auth,
         keyring,
-        mailer: smtpMailer({
-          host: '127.0.0.1',
-          port: 1025,
-          from: 'MachineCare <no-reply@machinecare.local>',
-        }),
+        // Mailpit with the login from .env (D-086).
+        mailer: smtpMailer(smtpConfigFromEnv()),
         appUrl: APP_URL,
       }),
     });

@@ -8,7 +8,7 @@ TypeScript, NestJS, React + Vite, PostgreSQL, Prisma, Redis + BullMQ, pnpm works
 ## Commands
 Verified in step 4 (Node 24, pnpm 12.29.0 through corepack, Docker Desktop running).
 - Install: `pnpm install --frozen-lockfile`
-- Local secrets, once: `pnpm setup:local` (creates `.env` with random values and `docker/seaweedfs/s3.json`; never prints values; refuses to overwrite `.env`). When `.env.example` gains variables: `pnpm setup:local add-missing` appends only the missing ones and never changes or prints existing values. Never read or print `.env`.
+- Local secrets, once: `pnpm setup:local` (creates `.env` with random values, `docker/seaweedfs/s3.json` and `docker/mailpit/auth.txt`, the local SMTP login; never prints values; refuses to overwrite `.env`). When `.env.example` gains variables: `pnpm setup:local add-missing` appends only the missing ones and never changes or prints existing values. Never read or print `.env`.
 - Local services: `docker compose up -d --wait`, status `docker compose ps` (all ports on 127.0.0.1)
 - All checks: `pnpm check` (lint, format check, migration check, secret check, typecheck, tests)
 - Lint: `pnpm lint` · Format check: `pnpm format:check` · Typecheck: `pnpm typecheck` · Tests: `pnpm test`

@@ -3,6 +3,7 @@
 //   node scripts/setup-local.mjs add-missing  append variables that .env.example has and .env
 //                                             lacks (also accepted as --add-missing)
 //   node scripts/setup-local.mjs s3-config    regenerate docker/seaweedfs/s3.json from .env
+//   node scripts/setup-local.mjs mailpit-auth regenerate docker/mailpit/auth.txt from .env
 // Every CHANGE_ME in .env.example becomes a random value. Values are never printed, and an
 // existing .env is never overwritten: add-missing only appends, and never changes or reads
 // out a line that is already there.
@@ -14,6 +15,7 @@ const root = resolve(import.meta.dirname, '..');
 const envPath = resolve(root, '.env');
 const examplePath = resolve(root, '.env.example');
 const s3ConfigPath = resolve(root, 'docker/seaweedfs/s3.json');
+const mailpitAuthPath = resolve(root, 'docker/mailpit/auth.txt');
 
 function fail(message) {
   console.error(message);
@@ -110,14 +112,30 @@ function writeS3Config() {
   console.log('Wrote docker/seaweedfs/s3.json from .env (ignored by git).');
 }
 
+/** Mailpit's login file (`user:password`), so local SMTP works as on a server: with a login. */
+function writeMailpitAuth() {
+  const env = readEnv();
+  const line = `${requireVar(env, 'SMTP_USER')}:${requireVar(env, 'SMTP_PASSWORD')}`;
+  mkdirSync(dirname(mailpitAuthPath), { recursive: true });
+  writeFileSync(mailpitAuthPath, `${line}\n`, { mode: 0o600 });
+  console.log('Wrote docker/mailpit/auth.txt from .env (ignored by git).');
+}
+
 const command = process.argv[2];
 if (command === undefined) {
   createEnv();
   writeS3Config();
+  writeMailpitAuth();
 } else if (command === 'add-missing' || command === '--add-missing') {
   addMissing();
+  // A login added by add-missing needs Mailpit's file; an existing file is left as it is.
+  if (!existsSync(mailpitAuthPath)) writeMailpitAuth();
 } else if (command === 's3-config') {
   writeS3Config();
+} else if (command === 'mailpit-auth') {
+  writeMailpitAuth();
 } else {
-  fail(`Unknown command "${command}". Use no argument, "add-missing" or "s3-config".`);
+  fail(
+    `Unknown command "${command}". Use no argument, "add-missing", "s3-config" or "mailpit-auth".`,
+  );
 }

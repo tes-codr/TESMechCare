@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { AuthEmailKeyring } from './common/auth-email/keyring.js';
-import { smtpMailer } from './common/auth-email/mailer.js';
+import { smtpConfigFromEnv, smtpMailer } from './common/auth-email/mailer.js';
 import { AuthEmailProcessor } from './common/auth-email/processor.js';
 import { startAuthEmailWorker } from './common/auth-email/queue.js';
 import { createDbClient, databaseUrls } from './common/db/prisma.js';
@@ -31,11 +31,7 @@ const running = await startAuthEmailWorker({
   processor: new AuthEmailProcessor({
     auth,
     keyring,
-    mailer: smtpMailer({
-      host: requireEnv('SMTP_HOST'),
-      port: Number(requireEnv('SMTP_PORT')),
-      from: requireEnv('EMAIL_FROM'),
-    }),
+    mailer: smtpMailer(smtpConfigFromEnv()),
     appUrl: requireEnv('APP_URL'),
   }),
 });

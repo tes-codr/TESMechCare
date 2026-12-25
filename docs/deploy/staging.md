@@ -54,9 +54,20 @@ sudo -u machinecare nano deploy/.env.server
 ```
 
 Fill in `APP_HOST`, `FILES_HOST`, `TLS_MODE` (an email address for Let's Encrypt, or `internal`
-when the server has no public DNS), `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM`, `ALERT_EMAIL`,
+when the server has no public DNS), `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_FROM`, `ALERT_EMAIL`,
 `OFFSITE_TARGET` and `APP_ENV=staging`. Leave `ALLOW_ADMIN_WITHOUT_MFA=true` on staging only
 until MFA arrives (D-071); it stops production from starting.
+
+**SMTP login** (D-086), when the relay needs one: put its user name and password in two secrets
+files. They are read when the app and the backup alert start, and are never logged or shown in an
+error. TLS (`SMTP_TLS=starttls` or `implicit`) is always required on a server and the relay's
+certificate is always verified; plain SMTP is refused outside local, test and CI.
+
+```sh
+sudo sh -c 'umask 077; read -r v; printf "%s" "$v" > /srv/machinecare/secrets/smtp_user'      # type the user name
+sudo sh -c 'umask 077; stty -echo; read -r v; stty echo; printf "%s" "$v" > /srv/machinecare/secrets/smtp_password'  # type the password
+sudo chown machinecare:machinecare /srv/machinecare/secrets/smtp_*
+```
 
 ## 4. Build and start the data services
 
@@ -156,7 +167,7 @@ M6 proves a full restore on a different machine within 4 hours (D-074 4).
 |---|---|---|
 | T6 | The staging server or VM: CPU, memory, disk; who runs it; its address | Where staging runs |
 | T7 | Two host names (`APP_HOST`, `FILES_HOST`) and whether they are public (Let's Encrypt) or internal (`TLS_MODE=internal`) | HTTPS and signed file links from a phone |
-| T8 | The SMTP relay: host, port, and whether it needs a user name and password | Sign-in emails and backup alerts. The app sends without SMTP authentication today; if the relay needs it, that is a small app change |
+| T8 | The SMTP relay: host, port, STARTTLS or implicit TLS, the sender address, and its user name and password if it needs a login | Sign-in emails and backup alerts (login from `smtp_user` and `smtp_password`, D-086) |
 | T9 | The office IP address or range for SSH | The firewall |
 | T10 | A second machine (and a second place) for backup copies, with SSH access for the service account | D-074 4 |
 | T11 | Who receives backup alerts (`ALERT_EMAIL`) and who may read the offline keys | Alerts and key custody |

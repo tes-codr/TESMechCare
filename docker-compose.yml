@@ -66,6 +66,13 @@ services:
 
   mailpit:
     image: axllent/mailpit:v1.34.1
+    # Every SMTP connection must log in (the login in .env; docker/mailpit/auth.txt is written by
+    # `pnpm setup:local` and ignored by git). Without TLS, which is allowed only locally.
+    environment:
+      MP_SMTP_AUTH_FILE: /etc/mailpit/auth.txt
+      MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
+    volumes:
+      - ./docker/mailpit/auth.txt:/etc/mailpit/auth.txt:ro
     ports:
       - '127.0.0.1:1025:1025'
       - '127.0.0.1:8025:8025'
