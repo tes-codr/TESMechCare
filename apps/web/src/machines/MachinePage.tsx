@@ -1,12 +1,14 @@
-import { Group, SimpleGrid, Stack } from '@mantine/core';
+import { Grid, Group, SimpleGrid, Stack } from '@mantine/core';
 import { configurationPutSchema, machinePatchSchema } from '@machinecare/shared';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError, api, describeError } from '../access/api';
 import {
   BodyText,
   Button,
   CheckboxField,
+  Detail,
+  DetailList,
   Notice,
   PageHeader,
   Panel,
@@ -33,20 +35,10 @@ import { ReadingsPanel, TimelinePanel } from './ReadingsPanels';
 
 // Machine passport (M2-6): status and the next action first (approve, reject, send again), then
 // the details, configuration, components and documents. Changes use the version the page loaded,
-// so two people editing at once never overwrite each other silently.
+// so two people editing at once never overwrite each other silently. On a wide screen the record
+// is on the left and the label, servicing and end-of-service panels on the right (D-087).
 
 type Message = { tone: 'success' | 'error'; text: string; machineId?: string | null } | undefined;
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Stack gap={0}>
-      <BodyText dimmed size="sm">
-        {label}
-      </BodyText>
-      <BodyText>{children}</BodyText>
-    </Stack>
-  );
-}
 
 const shown = (value: string | null | undefined) => value ?? 'Not recorded';
 
@@ -100,7 +92,7 @@ export function MachinePage() {
 
   if (machine === undefined) {
     return (
-      <Stack gap="lg" maw={1000}>
+      <Stack gap="lg">
         {message !== undefined ? (
           <Notice tone={message.tone}>{message.text}</Notice>
         ) : (
@@ -126,9 +118,11 @@ export function MachinePage() {
   }
 
   return (
-    <Stack gap="lg" maw={1000}>
+    <Stack gap="lg">
       <PageHeader
+        breadcrumbs={[{ label: 'All machines', href: '/machines' }, { label: serialText(m) }]}
         title={serialText(m)}
+        status={<StatusBadge status={statusOf(m)} />}
         description={`${m.model.name} · ${m.manufacturer.name} · Machine ID ${m.id}`}
       />
       {message !== undefined && (
@@ -143,191 +137,205 @@ export function MachinePage() {
         </Notice>
       )}
 
-      <Panel title="Status">
-        <Stack gap="sm">
-          <Group gap="xs">
-            <StatusBadge status={statusOf(m)} />
-            {m.approvalStatus === 'approved' && (
-              <BodyText
-                dimmed
-                size="sm"
-              >{`Operating status: ${OPERATING_LABEL[m.operatingStatus] ?? m.operatingStatus}`}</BodyText>
-            )}
-          </Group>
-          {m.approvalStatus === 'pending' && !m.canApprove && (
-            <BodyText>
-              Waiting for the manufacturer’s approval. Contracts and service work can use this
-              machine once it is approved.
-            </BodyText>
-          )}
-          {m.approvalStatus === 'rejected' && (
-            <Notice tone="warning" title="Rejected">
-              {`${m.rejectionReason ?? ''} `}
-              {m.canResubmit
-                ? 'Correct the details below, then send it again.'
-                : 'The distributor that registered it can correct it and send it again.'}
-            </Notice>
-          )}
-          {m.canApprove && (
-            <Stack gap="xs">
-              <BodyText>
-                {`Registered by ${m.createdByDistributor?.name ?? 'a distributor'}. Check the details, then approve it or reject it with a reason.`}
-              </BodyText>
-              <TextAreaField
-                label="Reason for rejecting"
-                name="rejectionReason"
-                value={reason}
-                onChange={setReason}
-                {...(reasonError !== undefined && { error: reasonError })}
+      <Grid gap="lg">
+        <Grid.Col span={{ base: 12, lg: 8 }}>
+          <Stack gap="lg">
+            <Panel title="Status">
+              <Stack gap="sm">
+                {/* The status badge is next to the title; here, what it means and what to do. */}
+                {m.approvalStatus === 'approved' && (
+                  <BodyText>{`Operating status: ${OPERATING_LABEL[m.operatingStatus] ?? m.operatingStatus}`}</BodyText>
+                )}
+                {m.approvalStatus === 'pending' && !m.canApprove && (
+                  <BodyText>
+                    Waiting for the manufacturer’s approval. Contracts and service work can use this
+                    machine once it is approved.
+                  </BodyText>
+                )}
+                {m.approvalStatus === 'rejected' && (
+                  <Notice tone="warning" title="Rejected">
+                    {`${m.rejectionReason ?? ''} `}
+                    {m.canResubmit
+                      ? 'Correct the details below, then send it again.'
+                      : 'The distributor that registered it can correct it and send it again.'}
+                  </Notice>
+                )}
+                {m.canApprove && (
+                  <Stack gap="xs">
+                    <BodyText>
+                      {`Registered by ${m.createdByDistributor?.name ?? 'a distributor'}. Check the details, then approve it or reject it with a reason.`}
+                    </BodyText>
+                    <TextAreaField
+                      label="Reason for rejecting"
+                      name="rejectionReason"
+                      value={reason}
+                      onChange={setReason}
+                      {...(reasonError !== undefined && { error: reasonError })}
+                    />
+                    <Group justify="flex-end">
+                      <Button
+                        variant="secondary"
+                        loading={busy === 'reject'}
+                        onClick={() => void reject()}
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        loading={busy === 'approve'}
+                        onClick={() =>
+                          void act(
+                            'approve',
+                            () => api('POST', `/machines/${m.id}/approve`, { version: m.version }),
+                            'Machine approved.',
+                          )
+                        }
+                      >
+                        Approve
+                      </Button>
+                    </Group>
+                  </Stack>
+                )}
+                {m.canResubmit && (
+                  <Group justify="flex-end">
+                    <Button
+                      loading={busy === 'resubmit'}
+                      onClick={() =>
+                        void act(
+                          'resubmit',
+                          () => api('POST', `/machines/${m.id}/resubmit`, { version: m.version }),
+                          'Sent again. It waits for the manufacturer’s approval.',
+                        )
+                      }
+                    >
+                      Send again for approval
+                    </Button>
+                  </Group>
+                )}
+              </Stack>
+            </Panel>
+
+            {editing === 'details' ? (
+              <DetailsForm
+                machine={m}
+                busy={busy === 'details'}
+                onCancel={() => setEditing(undefined)}
+                onSave={async (patch) => {
+                  const ok = await act(
+                    'details',
+                    () => api('PATCH', `/machines/${m.id}`, { version: m.version, ...patch }),
+                    'Details saved.',
+                  );
+                  if (ok) setEditing(undefined);
+                }}
               />
-              <Group justify="flex-end">
-                <Button
-                  variant="secondary"
-                  loading={busy === 'reject'}
-                  onClick={() => void reject()}
-                >
-                  Reject
-                </Button>
-                <Button
-                  loading={busy === 'approve'}
-                  onClick={() =>
-                    void act(
-                      'approve',
-                      () => api('POST', `/machines/${m.id}/approve`, { version: m.version }),
-                      'Machine approved.',
-                    )
-                  }
-                >
-                  Approve
-                </Button>
-              </Group>
-            </Stack>
-          )}
-          {m.canResubmit && (
-            <Group justify="flex-end">
-              <Button
-                loading={busy === 'resubmit'}
-                onClick={() =>
-                  void act(
-                    'resubmit',
-                    () => api('POST', `/machines/${m.id}/resubmit`, { version: m.version }),
-                    'Sent again. It waits for the manufacturer’s approval.',
-                  )
-                }
+            ) : (
+              <Panel
+                title="Details"
+                {...(m.canChange && {
+                  actions: (
+                    <Button variant="secondary" onClick={() => setEditing('details')}>
+                      Edit details
+                    </Button>
+                  ),
+                })}
               >
-                Send again for approval
-              </Button>
-            </Group>
-          )}
-        </Stack>
-      </Panel>
-
-      {editing === 'details' ? (
-        <DetailsForm
-          machine={m}
-          busy={busy === 'details'}
-          onCancel={() => setEditing(undefined)}
-          onSave={async (patch) => {
-            const ok = await act(
-              'details',
-              () => api('PATCH', `/machines/${m.id}`, { version: m.version, ...patch }),
-              'Details saved.',
-            );
-            if (ok) setEditing(undefined);
-          }}
-        />
-      ) : (
-        <Panel title="Details">
-          <Stack gap="sm">
-            <SimpleGrid cols={{ base: 1, sm: 3 }}>
-              <Field label="Owner">
-                <Link to={`/customers/${m.owner.id}`}>{m.owner.name}</Link>
-              </Field>
-              <Field label="Operator">{m.operator?.name ?? 'The owner'}</Field>
-              <Field label="Pays for service">{m.payingCustomer.name}</Field>
-              <Field label="Site">{m.site.name}</Field>
-              <Field label="Servicing distributor">
-                {m.servicingDistributor?.name ?? 'Your own team'}
-              </Field>
-              <Field label="Selling distributor">{shown(m.sellingDistributor?.name)}</Field>
-              <Field label="Manufactured">{shown(m.manufactureDate)}</Field>
-              <Field label="Delivered">{shown(m.deliveryDate)}</Field>
-              <Field label="Installed">{shown(m.installationDate)}</Field>
-              <Field label="Activated">{shown(m.activationDate)}</Field>
-              <Field label="Connectivity">
-                {CONNECTIVITY_LABEL[m.connectivityMode] ?? m.connectivityMode}
-              </Field>
-              <Field label="Invoice or order reference">{shown(m.commercialRefs)}</Field>
-              {m.replaces && (
-                <Field label="Replaces">
-                  <Link to={`/machines/${m.replaces}`}>The earlier machine</Link>
-                </Field>
-              )}
-            </SimpleGrid>
-            {m.canChange && (
-              <Group justify="flex-end">
-                <Button variant="secondary" onClick={() => setEditing('details')}>
-                  Edit details
-                </Button>
-              </Group>
+                <Stack gap="sm">
+                  <DetailList>
+                    <Detail label="Owner">
+                      <Link to={`/customers/${m.owner.id}`}>{m.owner.name}</Link>
+                    </Detail>
+                    <Detail label="Operator">{m.operator?.name ?? 'The owner'}</Detail>
+                    <Detail label="Pays for service">{m.payingCustomer.name}</Detail>
+                    <Detail label="Site">{m.site.name}</Detail>
+                    <Detail label="Servicing distributor">
+                      {m.servicingDistributor?.name ?? 'Your own team'}
+                    </Detail>
+                    <Detail label="Selling distributor">{shown(m.sellingDistributor?.name)}</Detail>
+                    <Detail label="Manufactured">{shown(m.manufactureDate)}</Detail>
+                    <Detail label="Delivered">{shown(m.deliveryDate)}</Detail>
+                    <Detail label="Installed">{shown(m.installationDate)}</Detail>
+                    <Detail label="Activated">{shown(m.activationDate)}</Detail>
+                    <Detail label="Connectivity">
+                      {CONNECTIVITY_LABEL[m.connectivityMode] ?? m.connectivityMode}
+                    </Detail>
+                    <Detail label="Invoice or order reference">{shown(m.commercialRefs)}</Detail>
+                    {m.replaces && (
+                      <Detail label="Replaces">
+                        <Link to={`/machines/${m.replaces}`}>The earlier machine</Link>
+                      </Detail>
+                    )}
+                  </DetailList>
+                </Stack>
+              </Panel>
             )}
-          </Stack>
-        </Panel>
-      )}
 
-      <OwnershipPanel machine={m} act={act} busy={busy} reloadKey={saved} />
-      <DistributorPanel machine={m} act={act} busy={busy} />
-      <QrPanel machine={m} />
+            <OwnershipPanel machine={m} act={act} busy={busy} reloadKey={saved} />
 
-      {editing === 'configuration' ? (
-        <ConfigurationForm
-          machine={m}
-          busy={busy === 'configuration'}
-          onCancel={() => setEditing(undefined)}
-          onSave={async (entries) => {
-            const ok = await act(
-              'configuration',
-              () => api('PUT', `/machines/${m.id}/configuration`, { version: m.version, entries }),
-              'Configuration saved.',
-            );
-            if (ok) setEditing(undefined);
-          }}
-        />
-      ) : (
-        <Panel title="Configuration" description="Accessories, firmware and software versions.">
-          <Stack gap="xs">
-            {m.configuration.length === 0 && <BodyText dimmed>Nothing recorded yet.</BodyText>}
-            <SimpleGrid cols={{ base: 1, sm: 3 }}>
-              {m.configuration.map((c) => (
-                <Field key={c.name} label={c.name}>
-                  {c.value}
-                </Field>
-              ))}
-            </SimpleGrid>
-            {m.canChange && (
-              <Group justify="flex-end">
-                <Button variant="secondary" onClick={() => setEditing('configuration')}>
-                  Edit configuration
-                </Button>
-              </Group>
+            {editing === 'configuration' ? (
+              <ConfigurationForm
+                machine={m}
+                busy={busy === 'configuration'}
+                onCancel={() => setEditing(undefined)}
+                onSave={async (entries) => {
+                  const ok = await act(
+                    'configuration',
+                    () =>
+                      api('PUT', `/machines/${m.id}/configuration`, {
+                        version: m.version,
+                        entries,
+                      }),
+                    'Configuration saved.',
+                  );
+                  if (ok) setEditing(undefined);
+                }}
+              />
+            ) : (
+              <Panel
+                title="Configuration"
+                description="Accessories, firmware and software versions."
+                {...(m.canChange && {
+                  actions: (
+                    <Button variant="secondary" onClick={() => setEditing('configuration')}>
+                      Edit configuration
+                    </Button>
+                  ),
+                })}
+              >
+                {m.configuration.length === 0 ? (
+                  <BodyText dimmed>Nothing recorded yet.</BodyText>
+                ) : (
+                  <DetailList>
+                    {m.configuration.map((c) => (
+                      <Detail key={c.name} label={c.name}>
+                        {c.value}
+                      </Detail>
+                    ))}
+                  </DetailList>
+                )}
+              </Panel>
             )}
+
+            <ReadingsPanel machine={m} onRecorded={() => setSaved((n) => n + 1)} />
+
+            <ComponentsPanel machine={m} act={act} busy={busy} />
+
+            <DocumentsPanel
+              ownerPath={`/machines/${m.id}`}
+              canManage={m.canChange}
+              attachmentPath={(attachment) => `/machines/${m.id}/attachments/${attachment}`}
+            />
+
+            <TimelinePanel machineId={m.id} reloadKey={saved} />
           </Stack>
-        </Panel>
-      )}
-
-      <ReadingsPanel machine={m} onRecorded={() => setSaved((n) => n + 1)} />
-
-      <ComponentsPanel machine={m} act={act} busy={busy} />
-
-      <DocumentsPanel
-        ownerPath={`/machines/${m.id}`}
-        canManage={m.canChange}
-        attachmentPath={(attachment) => `/machines/${m.id}/attachments/${attachment}`}
-      />
-
-      <TimelinePanel machineId={m.id} reloadKey={saved} />
-
-      <EndOfServicePanel machine={m} act={act} busy={busy} />
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, lg: 4 }}>
+          <Stack gap="lg">
+            <QrPanel machine={m} />
+            <DistributorPanel machine={m} act={act} busy={busy} />
+            <EndOfServicePanel machine={m} act={act} busy={busy} />
+          </Stack>
+        </Grid.Col>
+      </Grid>
     </Stack>
   );
 }

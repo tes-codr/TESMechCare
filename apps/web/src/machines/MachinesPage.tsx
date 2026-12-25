@@ -1,16 +1,18 @@
-import { Group, SimpleGrid, Stack } from '@mantine/core';
+import { Group, Stack } from '@mantine/core';
 import { MACHINE_STATUS_FILTERS } from '@machinecare/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api, describeError } from '../access/api';
 import { useSession } from '../access/session';
 import {
-  BodyText,
   Button,
+  Card,
   CheckboxField,
+  type DataColumn,
+  DataTable,
+  type FilterChip,
   Notice,
   PageHeader,
-  Panel,
   SelectField,
   StatusBadge,
   TextField,
@@ -19,6 +21,8 @@ import { myKind } from '../people/people';
 import { ExportButton } from '../imports/ImportPage';
 import { printSheet } from './QrPages';
 import { type MachinesPage as Page, STATUS_FILTER_LABEL, serialText, statusOf } from './machines';
+
+type Item = Page['items'][number];
 
 // Machines (M2-6): search by serial, customer or model, filter by status, with paging on the
 // server. Distributor users see the machines linked to their distributor; engineers see the
@@ -82,8 +86,67 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
       .catch(() => setWaiting(0));
   }, [approvals, approver]);
 
-  const first = result ? (result.page - 1) * result.pageSize + 1 : 0;
-  const last = result ? Math.min(result.total, result.page * result.pageSize) : 0;
+  const columns: DataColumn<Item>[] = [
+    {
+      key: 'serial',
+      header: 'Serial number',
+      render: (m) => <span className="mc-cell-primary">{serialText(m)}</span>,
+      sortValue: (m) => serialText(m),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (m) => <StatusBadge status={statusOf(m)} />,
+      sortValue: (m) => statusOf(m),
+    },
+    {
+      key: 'model',
+      header: 'Model',
+      render: (m) => (
+        <>
+          {m.model}
+          <span className="mc-cell-secondary">{m.manufacturer}</span>
+        </>
+      ),
+      sortValue: (m) => m.model,
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      render: (m) => (
+        <>
+          {m.owner}
+          {m.operator && <span className="mc-cell-secondary">{`Operated by ${m.operator}`}</span>}
+        </>
+      ),
+      sortValue: (m) => m.owner,
+    },
+    { key: 'site', header: 'Site', render: (m) => m.site, sortValue: (m) => m.site },
+  ];
+  const filters: FilterChip[] = [
+    ...(status !== '' && !approvals
+      ? [
+          {
+            label: `Status: ${STATUS_FILTER_LABEL[status] ?? status}`,
+            onRemove: () => {
+              setStatus('');
+              setPage(1);
+            },
+          },
+        ]
+      : []),
+    ...(customerId !== ''
+      ? [
+          {
+            label: 'One customer’s machines',
+            onRemove: () => {
+              params.delete('customerId');
+              setParams(params);
+            },
+          },
+        ]
+      : []),
+  ];
   const description = approvals
     ? 'Machines registered by distributors. Open one to check it, then approve it or reject it with a reason.'
     : !browses
@@ -92,7 +155,7 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
         ? 'Machines your distributor services. Machines you register wait for the manufacturer’s approval.'
         : 'Every machine your company sold or services, with its owner and site.';
   return (
-    <Stack gap="lg" maw={1000}>
+    <Stack gap="lg">
       <PageHeader
         title={approvals ? 'Machines waiting for approval' : 'Machines'}
         description={description}
@@ -161,128 +224,89 @@ export function MachinesPage({ approvals = false }: { approvals?: boolean }) {
           </Group>
         </Notice>
       )}
-      <Panel>
-        <SimpleGrid cols={{ base: 1, sm: approvals ? 1 : 2 }}>
-          <TextField
-            label="Search"
-            name="search"
-            type="search"
-            placeholder="Serial number, customer or model"
-            value={search}
-            onChange={(v) => {
-              setSearch(v);
-              setPage(1);
-            }}
-          />
-          {!approvals && (
-            <SelectField
-              label="Status"
-              name="status"
-              value={status}
+      <Card padding="sm">
+        <div className="mc-toolbar">
+          <div className="mc-toolbar-grow">
+            <TextField
+              label="Search"
+              name="search"
+              type="search"
+              placeholder="Serial number, customer or model"
+              value={search}
               onChange={(v) => {
-                setStatus(v);
+                setSearch(v);
                 setPage(1);
               }}
-              options={[
-                { value: '', label: 'Any' },
-                ...MACHINE_STATUS_FILTERS.map((s) => ({
-                  value: s,
-                  label: STATUS_FILTER_LABEL[s] ?? s,
-                })),
-              ]}
             />
+          </div>
+          {!approvals && (
+            <div>
+              <SelectField
+                label="Status"
+                name="status"
+                value={status}
+                onChange={(v) => {
+                  setStatus(v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: '', label: 'Any' },
+                  ...MACHINE_STATUS_FILTERS.map((s) => ({
+                    value: s,
+                    label: STATUS_FILTER_LABEL[s] ?? s,
+                  })),
+                ]}
+              />
+            </div>
           )}
-        </SimpleGrid>
-        {customerId !== '' && (
-          <Group gap="xs" mt="sm">
-            <BodyText dimmed size="sm">
-              Showing the machines of one customer.
-            </BodyText>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                params.delete('customerId');
-                setParams(params);
-              }}
-            >
-              Show all
-            </Button>
-          </Group>
-        )}
-      </Panel>
+        </div>
+      </Card>
       {error !== undefined && <Notice tone="error">{error}</Notice>}
-      {result === undefined && error === undefined && <BodyText dimmed>Loading…</BodyText>}
-      {result?.items.length === 0 && (
-        <Panel>
-          <BodyText>
-            {approvals
-              ? 'No machines wait for approval.'
-              : browses
-                ? 'No machines match. Change the search, or register one.'
-                : 'No machines are assigned to you yet.'}
-          </BodyText>
-        </Panel>
-      )}
-      <Stack gap="xs" component="ul" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-        {result?.items.map((m) => (
-          <li key={m.id} data-machine={m.serial ?? m.id}>
-            <Panel>
-              <Group justify="space-between" wrap="wrap" gap="sm">
-                <Stack gap={2}>
-                  <Group gap="xs">
-                    <BodyText>{serialText(m)}</BodyText>
-                    <StatusBadge status={statusOf(m)} />
-                  </Group>
-                  <BodyText dimmed size="sm">
-                    {[
-                      `${m.model} · ${m.manufacturer}`,
-                      m.operator ? `${m.owner} (operated by ${m.operator})` : m.owner,
-                      m.site,
-                    ].join(' · ')}
-                  </BodyText>
-                </Stack>
-                <Group gap="xs">
-                  {choosing && m.approvalStatus === 'approved' && (
-                    <CheckboxField
-                      label="Choose"
-                      name={`choose-${m.id}`}
-                      checked={chosen.has(m.id)}
-                      onChange={(on) =>
-                        setChosen((all) => {
-                          const next = new Set(all);
-                          if (on) next.add(m.id);
-                          else next.delete(m.id);
-                          return next;
-                        })
-                      }
-                    />
-                  )}
-                  <Button variant="secondary" onClick={() => void navigate(`/machines/${m.id}`)}>
-                    Open
-                  </Button>
-                </Group>
-              </Group>
-            </Panel>
-          </li>
-        ))}
-      </Stack>
-      {result !== undefined && result.total > 0 && (
-        <Group justify="space-between">
-          <BodyText dimmed size="sm">{`Showing ${first}–${last} of ${result.total}`}</BodyText>
-          <Group gap="xs">
-            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              Previous
+      <DataTable
+        caption={approvals ? 'Machines waiting for approval' : 'Machines'}
+        columns={columns}
+        rows={error !== undefined && result === undefined ? [] : result?.items}
+        rowKey={(m) => m.id}
+        rowAttributes={(m) => ({ 'data-machine': m.serial ?? m.id })}
+        rowActions={(m) => (
+          <>
+            {choosing && m.approvalStatus === 'approved' && (
+              <CheckboxField
+                label="Choose"
+                name={`choose-${m.id}`}
+                checked={chosen.has(m.id)}
+                onChange={(on) =>
+                  setChosen((all) => {
+                    const next = new Set(all);
+                    if (on) next.add(m.id);
+                    else next.delete(m.id);
+                    return next;
+                  })
+                }
+              />
+            )}
+            <Button variant="secondary" onClick={() => void navigate(`/machines/${m.id}`)}>
+              Open
             </Button>
-            <Button
-              variant="secondary"
-              disabled={last >= result.total}
-              onClick={() => setPage(page + 1)}
-            >
-              Next
-            </Button>
-          </Group>
-        </Group>
-      )}
+          </>
+        )}
+        filters={filters}
+        {...(result !== undefined && {
+          paging: {
+            page: result.page,
+            pageSize: result.pageSize,
+            total: result.total,
+            onPage: setPage,
+          },
+        })}
+        empty={
+          approvals
+            ? 'No machines wait for approval.'
+            : browses
+              ? 'No machines match. Change the search, or register one.'
+              : 'No machines are assigned to you yet.'
+        }
+      />
     </Stack>
   );
 }

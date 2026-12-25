@@ -1,6 +1,6 @@
 # MachineCare V1: Architecture
 
-Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-086).
+Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-087).
 **Schema:** M1's tables are created by one migration, `20261216120000_m1_platform`, reviewed and approved (D-064). It is frozen since 17-Dec-2026 (D-062): it is never edited, and every schema change, including changes to M1 tables, is a new migration. M2 to M6 tables are approved in principle. Each milestone creates its own migration, and the SQL is shown and approved before it is run.
 
 Contents: 1 Overview · 2 Modules · 3 Database schema · 4 Access rules · 5 API · 6 Background jobs · 7 Files · 8 Security · 9 Deployment and operations · 10 Screens · 11 Trade-offs · 12 Dependencies · 13 Milestone gates
@@ -553,6 +553,8 @@ The superuser is used only for this bootstrap, for pgBackRest and for break-glas
 
 One React app, four areas. Engineer and customer areas phone-first; staff responsive. Mantine behind our shared components; Mantine directly only for layout (D-021).
 
+**Design system (D-087).** Design tokens in one file (`apps/web/src/components/tokens.css`): neutral greys, one accent (blue), success, warning and danger; the Inter font, self-hosted (`@fontsource-variable/inter`, no outside font service); spacing on an 8-pixel grid; radius, shadows and borders; light mode, with dark-mode values prepared. The shared components read only the tokens: the layout (sidebar grouped by area with the tenant's logo or initials, collapsible; top bar with search box, organisation switcher, user menu and sign out), page header (breadcrumbs, title with status, actions), data table (sticky header, sorting, filter chips, paging, row actions, loading placeholders, empty state; cards on a phone), status badge (one colour meaning: success done, info in progress, warning needs action, danger refused or failed, neutral ended), panel, card, form section, detail list, confirmation dialog, toast messages and stat card. On a phone (390 pixels) a page's main actions sit in a bar at the bottom and tap targets are at least 44 pixels. Every journey runs axe (`@axe-core/playwright`, WCAG 2.1 A and AA); no serious or critical issue may remain. The public QR card keeps its plain layout.
+
 | Area | Screens |
 |---|---|
 | Access | Sign in · MFA set-up / verify · Choose tenant · Accept invitation · Forgot / reset password · Confirm email change · My account (password, email, MFA, active sessions) · Public QR card |
@@ -608,8 +610,8 @@ All at the current stable or LTS release, pinned exactly at step 4. Approved wit
 | API | `@nestjs/*`, `prisma`, `@prisma/client`, `zod`, `nestjs-zod`, `@nestjs/swagger`, `bullmq`, `ioredis`, `@node-rs/argon2`, `otplib`, `rate-limiter-flexible`, `luxon`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `nodemailer` (SMTP, every environment), `qrcode`, `csv-parse`, `file-type`, `nestjs-pino` |
 | PDF worker | `playwright-core` with bundled Chromium |
 | Worker, M5 | `sharp`, `heic-convert`, a ClamAV client |
-| Web | `react`, `react-dom`, `vite`, `react-router`, `@tanstack/react-query`, `react-hook-form`, `@hookform/resolvers`, `@mantine/core`, `@mantine/hooks`, `@mantine/dates`, `@mantine/notifications` |
-| Tests and tools | `vitest` with the official NestJS Vitest setup (`unplugin-swc`), `supertest`, `@playwright/test`, `eslint`, `typescript-eslint`, `prettier` |
+| Web | `react`, `react-dom`, `vite`, `react-router`, `@tanstack/react-query`, `react-hook-form`, `@hookform/resolvers`, `@mantine/core`, `@mantine/hooks`, `@mantine/dates`, `@mantine/notifications`, `@fontsource-variable/inter` (D-087) |
+| Tests and tools | `vitest` with the official NestJS Vitest setup (`unplugin-swc`), `supertest`, `@playwright/test`, `@axe-core/playwright` (D-087), `eslint`, `typescript-eslint`, `prettier` |
 | Local Docker | PostgreSQL, Redis, SeaweedFS (pinned; licence confirmed from its LICENSE file), Mailpit; ClamAV from M5 |
 
 ---
