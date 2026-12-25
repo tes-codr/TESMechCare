@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { seedPassword, typeSecret } from './secrets.js';
 import { endSessions, linkFromMailpit, screenshots, signIn, startWorker } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M1-10 journey: the seeded TES admin creates a tenant with its modules and first
 // administrator; the first administrator receives the invitation through Mailpit, joins, and
@@ -16,6 +17,11 @@ const firstAdmin = `first-admin-${randomUUID()}@example.test`;
 const firstAdminPassword = `admin ${randomBytes(6).toString('hex')} words`;
 
 let worker: ChildProcess | undefined;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.beforeAll(async () => {
   worker = await startWorker();

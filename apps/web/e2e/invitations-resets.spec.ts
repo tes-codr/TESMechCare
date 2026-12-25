@@ -10,6 +10,7 @@ import {
   signIn,
   startWorker,
 } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M1-8 journey through Mailpit: a tenant admin adds a person on the Add person screen (M1-11),
 // which sends the invitation; the person opens the
@@ -23,6 +24,11 @@ let worker: ChildProcess | undefined;
 const invitee = `playwright-${randomUUID()}@example.test`;
 const firstPassword = `first ${randomBytes(6).toString('hex')} words`;
 const secondPassword = `second ${randomBytes(6).toString('hex')} words`;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.beforeAll(async () => {
   worker = await startWorker();

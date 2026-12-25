@@ -1,7 +1,10 @@
 import { Button as MantineButton } from '@mantine/core';
 import type { ReactNode } from 'react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger';
+// Buttons (D-087): primary (the one main action of a view), secondary (everything else),
+// danger (removes or ends something) and quiet (low-emphasis actions in lists and toolbars).
+
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'quiet';
 
 export interface ButtonProps {
   children: ReactNode;
@@ -18,7 +21,8 @@ export interface ButtonProps {
 const STYLE: Record<ButtonVariant, { variant: string; color?: string }> = {
   primary: { variant: 'filled' },
   secondary: { variant: 'default' },
-  danger: { variant: 'filled', color: 'red' },
+  danger: { variant: 'filled', color: 'var(--mc-danger)' },
+  quiet: { variant: 'subtle' },
 };
 
 export function Button({
@@ -35,6 +39,8 @@ export function Button({
     <MantineButton
       type={type}
       variant={style.variant}
+      className="mc-button"
+      data-mc-variant={variant}
       {...(style.color !== undefined && { color: style.color })}
       loading={loading}
       disabled={disabled || loading}

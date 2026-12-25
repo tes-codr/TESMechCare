@@ -1,5 +1,9 @@
+// Inter, self-hosted: bundled with the app, never loaded from an outside font service (D-087).
+import '@fontsource-variable/inter';
 import '@mantine/core/styles.css';
+import './components/tokens.css';
 import './components/global.css';
+import './components/components.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';

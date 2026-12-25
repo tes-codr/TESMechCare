@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { type Page, expect, request } from '@playwright/test';
+import { expectAccessible } from './a11y.js';
 import { typeSecret } from './secrets.js';
 
 // Shared by the journeys that send email: the real auth-email worker against the test
@@ -61,6 +62,7 @@ export async function phoneScreenshot(page: Page, name: string): Promise<void> {
   await page.evaluate('window.scrollTo(0, 0)');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SCREENS}/${name}-phone.png`, fullPage: true });
+  await expectAccessible(page);
 }
 
 /** Desktop, then phone, of the page as it is now. */
@@ -69,6 +71,7 @@ export async function screenshots(page: Page, name: string): Promise<void> {
   await page.setViewportSize(DESKTOP);
   await page.evaluate('window.scrollTo(0, 0)');
   await page.screenshot({ path: `${SCREENS}/${name}-desktop.png`, fullPage: true });
+  await expectAccessible(page);
   await phoneScreenshot(page, name);
   await page.setViewportSize(DESKTOP);
 }

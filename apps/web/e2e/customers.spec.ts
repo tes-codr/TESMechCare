@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { seedPassword } from './secrets.js';
 import { endSessions, screenshots, signIn } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M2-4 journey: staff add a customer with two sites and a contact; a distributor admin adds a
 // customer of their own and sees only theirs. Desktop and phone screenshots of each screen.
@@ -11,6 +12,11 @@ const DIST_ADMIN = 'dist-admin@acme.seed.test';
 const suffix = randomBytes(3).toString('hex').toUpperCase();
 const staffCustomer = `Sahyadri Packaging ${suffix}`;
 const distCustomer = `Godavari Agro ${suffix}`;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.afterAll(async () => {
   await endSessions([

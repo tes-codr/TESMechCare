@@ -10,6 +10,7 @@ import {
   signIn,
   startWorker,
 } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M1-11 journey: the seeded tenant admin adds a distributor admin on the Add person screen;
 // that person joins through the emailed invitation and adds a distributor engineer, who gets
@@ -26,6 +27,11 @@ const engineer = `dist-engineer-${randomUUID()}@example.test`;
 const engineerName = `Arjun Engineer ${suffix}`;
 
 let worker: ChildProcess | undefined;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.beforeAll(async () => {
   worker = await startWorker();

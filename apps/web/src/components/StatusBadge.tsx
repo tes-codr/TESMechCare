@@ -1,18 +1,13 @@
-import { Badge } from '@mantine/core';
-
-// One look for every status in the app. Each status has a label and a colour; colour is never
-// the only signal, the label is always shown. An unknown status shows its raw value in grey
-// instead of guessing a meaning.
+// One look and one colour meaning for every status in the app (D-087):
+//   success  done, active, accepted
+//   info     in progress or in service, nothing to do
+//   warning  someone needs to act
+//   danger   refused or failed
+//   neutral  ended, inactive or cancelled
+// Colour is never the only signal: the label is always shown. An unknown status shows its raw
+// value in grey instead of guessing a meaning.
 
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
-
-const TONE_COLOUR: Record<StatusTone, string> = {
-  neutral: 'gray',
-  info: 'blue',
-  success: 'green',
-  warning: 'yellow',
-  danger: 'red',
-};
 
 /** Statuses used so far (people, tenants, modules, distributors). Later tasks add theirs. */
 export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
@@ -29,7 +24,7 @@ export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
   pending: { label: 'Waiting for approval', tone: 'warning' },
   rejected: { label: 'Rejected', tone: 'danger' },
   registered: { label: 'Registered', tone: 'info' },
-  installed: { label: 'Installed', tone: 'info' },
+  installed: { label: 'Installed', tone: 'success' },
   retired: { label: 'Retired', tone: 'neutral' },
   replaced: { label: 'Replaced', tone: 'neutral' },
   // Ownership changes (M2-7).
@@ -44,9 +39,11 @@ export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
 
 export function StatusBadge({ status }: { status: string }) {
   const known = Object.hasOwn(STATUSES, status) ? STATUSES[status] : undefined;
+  const tone = known?.tone ?? 'neutral';
   return (
-    <Badge color={TONE_COLOUR[known?.tone ?? 'neutral']} variant="light" data-status={status}>
+    <span className="mc-badge" data-tone={tone} data-status={status}>
+      <span className="mc-badge-dot" aria-hidden="true" />
       {known?.label ?? status}
-    </Badge>
+    </span>
   );
 }

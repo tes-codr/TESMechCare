@@ -1,0 +1,160 @@
+/*
+ * Design tokens (UI refresh, D-087): the one place for colours, type, spacing, radius, shadows
+ * and borders. The Mantine theme (theme.ts) and the shared components read these; screens never
+ * set colours or sizes themselves (D-021).
+ *
+ * Colours: neutral greys, one accent (blue), and success, warning and danger. Every text and
+ * background pair used by the components meets WCAG AA (4.5:1 for text, 3:1 for borders of
+ * controls and the focus ring). Light mode first; dark mode values are prepared below and take
+ * effect when the colour scheme is dark (not offered yet).
+ * Spacing is an 8-pixel grid with a 4-pixel half step for tight inline gaps.
+ */
+:root {
+  /* Neutral greys */
+  --mc-gray-0: #f8f9fb;
+  --mc-gray-1: #f1f3f6;
+  --mc-gray-2: #e4e7ec;
+  --mc-gray-3: #d0d5dd;
+  --mc-gray-4: #98a2b3;
+  --mc-gray-5: #667085;
+  --mc-gray-6: #475467;
+  --mc-gray-7: #344054;
+  --mc-gray-8: #1d2939;
+  --mc-gray-9: #101828;
+
+  /* Accent */
+  --mc-accent-0: #eef4ff;
+  --mc-accent-1: #dbe7fe;
+  --mc-accent-2: #b9cffd;
+  --mc-accent-3: #8fb2fb;
+  --mc-accent-4: #5f8ef7;
+  --mc-accent-5: #3a6ff0;
+  --mc-accent-6: #2558d9;
+  --mc-accent-7: #1d46b0;
+  --mc-accent-8: #1a3c8f;
+  --mc-accent-9: #172f6b;
+
+  /* Roles */
+  --mc-bg-app: var(--mc-gray-0);
+  --mc-bg-surface: #ffffff;
+  --mc-bg-subtle: var(--mc-gray-1);
+  --mc-bg-sidebar: #ffffff;
+  --mc-text: var(--mc-gray-9);
+  --mc-text-secondary: var(--mc-gray-5); /* 4.8:1 on white, 4.6:1 on the app background */
+  --mc-text-strong: var(--mc-gray-8);
+  --mc-text-label: var(--mc-gray-6);
+  --mc-text-on-accent: #ffffff;
+  --mc-border: var(--mc-gray-2);
+  --mc-border-strong: var(--mc-gray-3);
+  --mc-border-control: #8a94a6; /* 3:1 on white, for inputs */
+  --mc-accent: var(--mc-accent-6); /* 5.9:1 with white text */
+  --mc-accent-hover: var(--mc-accent-7);
+  --mc-accent-soft: var(--mc-accent-0);
+  --mc-accent-text: var(--mc-accent-7);
+  --mc-focus: var(--mc-accent-5);
+
+  /* Status: text, background, border (one meaning across the app) */
+  --mc-success-text: #067647;
+  --mc-success-bg: #ecfdf3;
+  --mc-success-border: #abefc6;
+  --mc-success-dot: #17b26a;
+  --mc-warning-text: #93370d;
+  --mc-warning-bg: #fffaeb;
+  --mc-warning-border: #fedf89;
+  --mc-warning-dot: #f79009;
+  --mc-danger: #c4320a;
+  --mc-danger-hover: #9c2a10;
+  --mc-danger-text: #b42318;
+  --mc-danger-bg: #fef3f2;
+  --mc-danger-border: #fecdca;
+  --mc-danger-dot: #f04438;
+  --mc-info-text: var(--mc-accent-7);
+  --mc-info-bg: var(--mc-accent-0);
+  --mc-info-border: var(--mc-accent-2);
+  --mc-info-dot: var(--mc-accent-5);
+  --mc-neutral-text: var(--mc-gray-7);
+  --mc-neutral-bg: var(--mc-gray-1);
+  --mc-neutral-border: var(--mc-gray-3);
+  --mc-neutral-dot: var(--mc-gray-4);
+
+  /* Type: Inter, self-hosted (@fontsource-variable/inter) */
+  --mc-font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --mc-font-mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --mc-text-xs: 0.75rem; /* 12 */
+  --mc-text-sm: 0.875rem; /* 14 */
+  --mc-text-md: 1rem; /* 16: body, and inputs (phones never zoom in) */
+  --mc-text-lg: 1.125rem; /* 18 */
+  --mc-h1: 1.625rem; /* 26 */
+  --mc-h2: 1.25rem; /* 20 */
+  --mc-h3: 1.0625rem; /* 17 */
+  --mc-h4: 1rem; /* 16 */
+  --mc-line: 1.5;
+  --mc-line-tight: 1.25;
+  --mc-weight-regular: 400;
+  --mc-weight-medium: 500;
+  --mc-weight-semibold: 600;
+  --mc-weight-bold: 700;
+
+  /* Spacing: 8-pixel grid */
+  --mc-space-half: 4px;
+  --mc-space-1: 8px;
+  --mc-space-2: 16px;
+  --mc-space-3: 24px;
+  --mc-space-4: 32px;
+  --mc-space-5: 40px;
+  --mc-space-6: 48px;
+
+  /* Radius, borders, shadows */
+  --mc-radius-sm: 6px;
+  --mc-radius-md: 8px;
+  --mc-radius-lg: 12px;
+  --mc-radius-pill: 999px;
+  --mc-border-width: 1px;
+  --mc-shadow-xs: 0 1px 2px rgb(16 24 40 / 5%);
+  --mc-shadow-sm: 0 1px 3px rgb(16 24 40 / 8%), 0 1px 2px rgb(16 24 40 / 4%);
+  --mc-shadow-md: 0 4px 8px -2px rgb(16 24 40 / 8%), 0 2px 4px -2px rgb(16 24 40 / 4%);
+  --mc-shadow-lg: 0 12px 16px -4px rgb(16 24 40 / 8%), 0 4px 6px -2px rgb(16 24 40 / 3%);
+
+  /* Sizes */
+  --mc-tap: 44px; /* smallest tap target on a phone */
+  --mc-control-height: 40px;
+  --mc-header-height: 60px;
+  --mc-sidebar-width: 256px;
+  --mc-content-max: 1200px;
+  --mc-phone-bar-height: 128px; /* two rows of 44-pixel buttons and the bar's padding */
+}
+
+/* Dark mode (prepared, not offered yet). */
+:root[data-mantine-color-scheme='dark'] {
+  --mc-bg-app: #0c111d;
+  --mc-bg-surface: #161b26;
+  --mc-bg-subtle: #1f242f;
+  --mc-bg-sidebar: #161b26;
+  --mc-text: #f5f5f6;
+  --mc-text-secondary: #94969c;
+  --mc-text-strong: #ffffff;
+  --mc-text-label: #cecfd2;
+  --mc-border: #333741;
+  --mc-border-strong: #475467;
+  --mc-border-control: #61646c;
+  --mc-accent: #3a6ff0;
+  --mc-accent-hover: #5f8ef7;
+  --mc-accent-soft: #172f6b;
+  --mc-accent-text: #8fb2fb;
+  --mc-focus: #8fb2fb;
+  --mc-success-text: #75e0a7;
+  --mc-success-bg: #053321;
+  --mc-success-border: #085d3a;
+  --mc-warning-text: #fec84b;
+  --mc-warning-bg: #4e1d09;
+  --mc-warning-border: #93370d;
+  --mc-danger-text: #fda29b;
+  --mc-danger-bg: #55160c;
+  --mc-danger-border: #912018;
+  --mc-info-text: #8fb2fb;
+  --mc-info-bg: #172f6b;
+  --mc-info-border: #1d46b0;
+  --mc-neutral-text: #cecfd2;
+  --mc-neutral-bg: #1f242f;
+  --mc-neutral-border: #333741;
+}

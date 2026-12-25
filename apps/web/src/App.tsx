@@ -13,7 +13,7 @@ import { AuditLogPage } from './audit/AuditLogPage';
 import { PlatformAuditPage } from './audit/PlatformAuditPage';
 import { CataloguePage } from './catalogue/CataloguePage';
 import { ModelPage } from './catalogue/ModelPage';
-import { AppLayout, BodyText, Button, PageHeader } from './components';
+import { AppLayout, BodyText, PageHeader } from './components';
 import { AddCustomerPage } from './customers/AddCustomerPage';
 import { CustomerPage } from './customers/CustomerPage';
 import { CustomersPage } from './customers/CustomersPage';
@@ -58,56 +58,73 @@ function SignedInLayout({ children }: { children: ReactNode }) {
     return <Navigate to="/platform/tenants" replace />;
   }
   const can = (permission: string) => me.permissions.includes(permission);
-  const items = (
+  const items: { label: string; href: string; group?: string }[] =
     me.session.kind === 'platform'
       ? [
-          { label: 'Tenants', href: '/platform/tenants' },
-          { label: 'Create tenant', href: '/platform/tenants/new' },
-          { label: 'Platform settings', href: '/platform/settings' },
-          { label: 'Platform audit', href: '/platform/audit' },
-          { label: 'My account', href: '/account' },
+          { label: 'Tenants', href: '/platform/tenants', group: 'Platform' },
+          { label: 'Create tenant', href: '/platform/tenants/new', group: 'Platform' },
+          { label: 'Platform settings', href: '/platform/settings', group: 'Platform' },
+          { label: 'Platform audit', href: '/platform/audit', group: 'Platform' },
+          { label: 'My account', href: '/account', group: 'Account' },
         ]
       : [
           { label: 'Home', href: '/' },
           ...(can('machines.view') && me.modules.includes('REGISTRY')
-            ? [{ label: 'Machines', href: '/machines' }]
+            ? [{ label: 'Machines', href: '/machines', group: 'Machines' }]
             : []),
           ...(can('machines.approve') && me.modules.includes('REGISTRY')
-            ? [{ label: 'Approvals', href: '/machines/approvals' }]
+            ? [{ label: 'Approvals', href: '/machines/approvals', group: 'Machines' }]
             : []),
           ...(can('readings.review') && me.modules.includes('REGISTRY')
-            ? [{ label: 'Readings to review', href: '/machines/readings-to-review' }]
-            : []),
-          ...(can('customers.view') && me.modules.includes('CUSTOMER')
-            ? [{ label: 'Customers', href: '/customers' }]
-            : []),
-          ...(can('memberships.view') ? [{ label: 'People', href: '/people' }] : []),
-          ...((can('customers.manage') || can('machines.manage')) && me.modules.includes('REGISTRY')
-            ? [{ label: 'Import', href: '/imports' }]
+            ? [
+                {
+                  label: 'Readings to review',
+                  href: '/machines/readings-to-review',
+                  group: 'Machines',
+                },
+              ]
             : []),
           // Part of Machine Registry: shown only when that module is on (the API checks too).
           ...(can('catalogue.view') && me.modules.includes('REGISTRY')
-            ? [{ label: 'Catalogue', href: '/catalogue' }]
+            ? [{ label: 'Catalogue', href: '/catalogue', group: 'Machines' }]
             : []),
-          ...(can('distributors.view') ? [{ label: 'Distributors', href: '/distributors' }] : []),
-          ...(can('teams.view') ? [{ label: 'Teams', href: '/teams' }] : []),
-          ...(can('org_units.view') ? [{ label: 'Org units', href: '/org-units' }] : []),
+          ...(can('customers.view') && me.modules.includes('CUSTOMER')
+            ? [{ label: 'Customers', href: '/customers', group: 'Customers' }]
+            : []),
+          ...((can('customers.manage') || can('machines.manage')) && me.modules.includes('REGISTRY')
+            ? [{ label: 'Import', href: '/imports', group: 'Customers' }]
+            : []),
+          ...(can('memberships.view')
+            ? [{ label: 'People', href: '/people', group: 'Organisation' }]
+            : []),
+          ...(can('distributors.view')
+            ? [{ label: 'Distributors', href: '/distributors', group: 'Organisation' }]
+            : []),
+          ...(can('teams.view') ? [{ label: 'Teams', href: '/teams', group: 'Organisation' }] : []),
+          ...(can('org_units.view')
+            ? [{ label: 'Org units', href: '/org-units', group: 'Organisation' }]
+            : []),
           ...(can('tenant.profile.view')
-            ? [{ label: 'Company profile', href: '/organisation/profile' }]
+            ? [{ label: 'Company profile', href: '/organisation/profile', group: 'Organisation' }]
             : []),
           ...(can('tenant.settings.view')
-            ? [{ label: 'Organisation settings', href: '/organisation/settings' }]
+            ? [
+                {
+                  label: 'Organisation settings',
+                  href: '/organisation/settings',
+                  group: 'Organisation',
+                },
+              ]
             : []),
           ...(can('tenant.modules.view')
-            ? [{ label: 'Modules', href: '/organisation/modules' }]
+            ? [{ label: 'Modules', href: '/organisation/modules', group: 'Organisation' }]
             : []),
-          ...(can('audit.view') ? [{ label: 'Audit log', href: '/audit' }] : []),
-          { label: 'My account', href: '/account' },
-          ...(me.memberships.length > 1
-            ? [{ label: 'Switch organisation', href: '/choose-organisation' }]
+          ...(can('audit.view')
+            ? [{ label: 'Audit log', href: '/audit', group: 'Organisation' }]
             : []),
-        ]
-  ).map((item) => ({
+          { label: 'My account', href: '/account', group: 'Account' },
+        ];
+  const navItems = items.map((item) => ({
     ...item,
     active:
       item.href === location.pathname ||
@@ -127,13 +144,12 @@ function SignedInLayout({ children }: { children: ReactNode }) {
   }
   return (
     <AppLayout
-      navItems={items}
+      navItems={navItems}
       {...(me.session.tenant !== null && { tenantName: me.session.tenant.name })}
-      headerActions={
-        <Button variant="secondary" onClick={() => void signOut()}>
-          Sign out
-        </Button>
-      }
+      user={{ name: me.user.name, email: me.user.email }}
+      accountHref="/account"
+      {...(me.memberships.length > 1 && { switchOrganisationHref: '/choose-organisation' })}
+      onSignOut={() => void signOut()}
     >
       {children}
     </AppLayout>

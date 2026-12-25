@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { type Page, expect, request, test } from '@playwright/test';
+import { expectAccessible } from './a11y.js';
 import { seedPassword, typeSecret } from './secrets.js';
 
 // M1-6 journey: sign in, choose an organisation, sign out another session. Seed user
@@ -17,6 +18,7 @@ async function screens(page: Page, name: string): Promise<void> {
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
     await page.screenshot({ path: `${SCREENS}/${name}-${size}.png`, fullPage: true });
+    await expectAccessible(page);
   }
   await page.setViewportSize(SIZES.desktop);
 }
@@ -36,6 +38,11 @@ async function signInElsewhere() {
 
 // After every test, end every session of the seed user, including ones left by earlier runs,
 // so the journeys never leave signed-in sessions behind (Part A 5).
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
+
 test.afterEach(async () => {
   const cleanup = await request.newContext({
     baseURL: ORIGIN,

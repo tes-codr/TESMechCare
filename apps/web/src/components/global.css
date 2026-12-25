@@ -1,16 +1,86 @@
+/* Base styles from the design tokens (D-087). */
+:root {
+  --mantine-color-body: var(--mc-bg-app);
+  --mantine-color-text: var(--mc-text);
+  --mantine-color-dimmed: var(--mc-text-secondary);
+  --mantine-color-default-border: var(--mc-border-control);
+  --mantine-color-anchor: var(--mc-accent-text);
+  --mantine-color-error: var(--mc-danger-text);
+  --mantine-color-placeholder: var(--mc-gray-5);
+}
+
+body {
+  background: var(--mc-bg-app);
+  color: var(--mc-text);
+  font-family: var(--mc-font);
+  font-size: var(--mc-text-md);
+  line-height: var(--mc-line);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--mc-accent-text);
+  text-underline-offset: 2px;
+}
+
+/* Visible keyboard focus everywhere, never on mouse clicks (BRD 22.8). */
+:focus-visible {
+  outline: 2px solid var(--mc-focus);
+  outline-offset: 2px;
+}
+
+/* Inputs: a visible border (3:1), labels in the label colour, errors in the danger colour. */
+.mantine-Input-input {
+  border-color: var(--mc-border-control);
+  background: var(--mc-bg-surface);
+  min-height: var(--mc-control-height);
+}
+
+.mantine-InputWrapper-label {
+  color: var(--mc-text-strong);
+  font-weight: var(--mc-weight-medium);
+  font-size: var(--mc-text-sm);
+  margin-bottom: var(--mc-space-half);
+}
+
+.mantine-InputWrapper-description {
+  color: var(--mc-text-secondary);
+  font-size: var(--mc-text-xs);
+}
+
+.mantine-Button-root {
+  font-weight: var(--mc-weight-semibold);
+  min-height: var(--mc-control-height);
+}
+
+/* Phones: every tap target at least 44 pixels (BRD 22.8). */
+@media (max-width: 48em) {
+  .mantine-Button-root,
+  .mantine-Input-input,
+  .mantine-Checkbox-body {
+    min-height: var(--mc-tap);
+  }
+
+  .mantine-Checkbox-body {
+    align-items: center;
+  }
+}
+
 /* Skip link: hidden until focused with the keyboard (BRD 22.8). */
 .skip-link {
   position: absolute;
   left: -9999px;
   top: 0;
   z-index: 1000;
-  padding: 8px 12px;
-  background: var(--mantine-color-body);
-  color: var(--mantine-color-text);
+  padding: var(--mc-space-1) var(--mc-space-2);
+  background: var(--mc-bg-surface);
+  color: var(--mc-text);
+  border-radius: var(--mc-radius-md);
+  box-shadow: var(--mc-shadow-md);
 }
 
 .skip-link:focus {
-  left: 8px;
-  top: 8px;
-  outline: 2px solid var(--mantine-primary-color-filled);
+  left: var(--mc-space-1);
+  top: var(--mc-space-1);
 }

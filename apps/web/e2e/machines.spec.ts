@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { seedPassword } from './secrets.js';
 import { ORIGIN, endSessions, screenshots, signIn } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M2-6 journey: staff register a machine; a distributor admin registers one, which waits for
 // approval, and staff approve it. The model and customers it needs are made through the API in
@@ -14,6 +15,11 @@ const suffix = randomBytes(3).toString('hex').toUpperCase();
 const MODEL = `MX-${suffix}`;
 const STAFF_SERIAL = `MC-${suffix}-01`;
 const DIST_SERIAL = `MC-${suffix}-02`;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.afterAll(async () => {
   await endSessions([

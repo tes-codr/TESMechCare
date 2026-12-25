@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { seedPassword } from './secrets.js';
 import { ORIGIN, endSessions, screenshots, signIn, startWorker } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M2-10 journey: staff import the plan's sample customer file (checked by the worker, then
 // committed), then a machines file with a deliberate error, fix it and commit; export buttons.
@@ -11,6 +12,11 @@ import { ORIGIN, endSessions, screenshots, signIn, startWorker } from './support
 const ADMIN = 'admin@acme.seed.test';
 const suffix = randomBytes(3).toString('hex').toUpperCase();
 let worker: ChildProcess | undefined;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.beforeAll(async () => {
   worker = await startWorker();

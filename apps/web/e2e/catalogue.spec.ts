@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { seedPassword } from './secrets.js';
 import { endSessions, screenshots, signIn } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M2-3 journey: the seeded tenant admin opens the catalogue (own brand and operating hours are
 // there), adds a model under the own brand, then adds two components to it. Desktop and phone
@@ -11,6 +12,11 @@ const ADMIN = 'admin@acme.seed.test';
 const OWN_BRAND = 'Acme Machines (seed)';
 const suffix = randomBytes(3).toString('hex').toUpperCase();
 const modelName = `PX-${suffix}`;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.afterAll(async () => {
   await endSessions([[ADMIN, seedPassword('SEED_USER_PASSWORD')]]);

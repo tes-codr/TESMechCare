@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { seedPassword } from './secrets.js';
 import { ORIGIN, endSessions, screenshots, signIn } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M2-8 journey: staff record operating hours on a machine; a lower value waits for review;
 // a service manager accepts it; the timeline shows each step with names. Engineers have no
@@ -12,6 +13,11 @@ const ADMIN = 'admin@acme.seed.test';
 const SERVICE = 'service@acme.seed.test';
 const suffix = randomBytes(3).toString('hex').toUpperCase();
 const SERIAL = `RD-${suffix}`;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.afterAll(async () => {
   await endSessions([

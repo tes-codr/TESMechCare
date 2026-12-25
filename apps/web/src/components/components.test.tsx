@@ -5,9 +5,13 @@ import {
   AppLayout,
   AppProviders,
   Button,
+  DataTable,
+  Detail,
+  DetailList,
   MAIN_ID,
   PageHeader,
   PasswordField,
+  StatCard,
   StatusBadge,
   TextField,
 } from './index';
@@ -139,5 +143,107 @@ describe('AppLayout', () => {
   it('shows the tenant name and a menu button for phones', () => {
     expect(html).toContain('Acme Machines');
     expect(html).toContain('aria-label="Open navigation"');
+  });
+});
+
+describe('UI refresh components (D-087)', () => {
+  type Row = { id: string; serial: string; hours: number };
+  const rows: Row[] = [
+    { id: 'a', serial: 'SN-2', hours: 20 },
+    { id: 'b', serial: 'SN-1', hours: 10 },
+  ];
+  const table = (data: Row[] | undefined) =>
+    render(
+      <DataTable
+        caption="Machines"
+        columns={[
+          { key: 'serial', header: 'Serial', render: (r) => r.serial, sortValue: (r) => r.serial },
+          { key: 'hours', header: 'Hours', render: (r) => r.hours, numeric: true },
+        ]}
+        rows={data}
+        rowKey={(r) => r.id}
+        rowAttributes={(r) => ({ 'data-machine': r.serial })}
+        rowActions={() => <Button>Open</Button>}
+        filters={[{ label: 'Status: Registered', onRemove: noop }]}
+        paging={{ page: 1, pageSize: 20, total: 2, onPage: noop }}
+        empty="No machines match."
+      />,
+    );
+
+  it('UI-TABLE: a table with a caption, sortable headers, row attributes, actions and paging', () => {
+    const html = table(rows);
+    expect(html).toContain('<caption');
+    expect(html).toContain('Machines');
+    expect(html).toMatch(/<th[^>]*aria-sort="none"/);
+    expect(html.match(/data-machine="SN-\d"/g)).toHaveLength(2);
+    expect(html.match(/>Open</g)).toHaveLength(2);
+    expect(html).toContain('aria-label="Remove filter: Status: Registered"');
+    expect(html).toContain('Showing 1–2 of 2');
+  });
+
+  it('UI-TABLE: loading placeholders while loading, and the empty state with no rows', () => {
+    expect(table(undefined)).toContain('aria-busy="true"');
+    expect(table(undefined)).toContain('Loading machines…');
+    expect(table([])).toContain('No machines match.');
+    expect(table([])).not.toContain('<table');
+  });
+
+  it('UI-STATUS: every status tone has one meaning, and the label always shows', () => {
+    expect(render(<StatusBadge status="accepted" />)).toContain('data-tone="success"');
+    expect(render(<StatusBadge status="pending" />)).toContain('data-tone="warning"');
+    expect(render(<StatusBadge status="rejected" />)).toContain('data-tone="danger"');
+    expect(render(<StatusBadge status="registered" />)).toContain('data-tone="info"');
+    expect(render(<StatusBadge status="retired" />)).toContain('data-tone="neutral"');
+    expect(render(<StatusBadge status="retired" />)).toContain('Retired');
+  });
+
+  it('UI-HEADER: breadcrumbs mark the current page; the status sits by the one h1', () => {
+    const html = render(
+      <PageHeader
+        title="SN-1"
+        breadcrumbs={[{ label: 'All machines', href: '/machines' }, { label: 'SN-1' }]}
+        status={<StatusBadge status="registered" />}
+      />,
+    );
+    expect(html).toMatch(/<nav[^>]*aria-label="Breadcrumb"/);
+    expect(html).toContain('href="/machines"');
+    expect(html).toContain('aria-current="page"');
+    expect(html.match(/<h1/g)).toHaveLength(1);
+  });
+
+  it('UI-LAYOUT: the sidebar is grouped by area, with the user menu and sign out', () => {
+    const html = render(
+      <AppLayout
+        tenantName="Acme Machines"
+        navItems={[
+          { label: 'Home', href: '/' },
+          { label: 'Machines', href: '/machines', group: 'Machines', active: true },
+          { label: 'People', href: '/people', group: 'Organisation' },
+        ]}
+        user={{ name: 'Asha Rao', email: 'asha@example.com' }}
+        accountHref="/account"
+        switchOrganisationHref="/choose-organisation"
+        onSignOut={noop}
+      >
+        <p>Body</p>
+      </AppLayout>,
+    );
+    expect(html).toContain('Organisation');
+    expect(html.indexOf('>Machines<')).toBeLessThan(html.indexOf('>People<'));
+    expect(html).toContain('account menu');
+    expect(html).toContain('>Sign out<');
+    expect(html).toContain('href="/choose-organisation"');
+    // Without a logo, the tenant's initials stand in for it.
+    expect(html).toContain('>AM<');
+  });
+
+  it('UI-DETAILS: read-only values are a description list; a stat card shows its figure', () => {
+    const html = render(
+      <DetailList>
+        <Detail label="Owner">Kaveri Plastics</Detail>
+      </DetailList>,
+    );
+    expect(html).toMatch(/<dl[^>]*>.*<dt>Owner<\/dt><dd>Kaveri Plastics<\/dd>/s);
+    expect(render(<StatCard label="Open work orders" value={12} />)).toContain('12');
   });
 });

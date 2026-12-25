@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { seedPassword } from './secrets.js';
 import { endSessions, screenshots, signIn } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M2-5 journey: the tenant admin uploads a PDF manual to a model and downloads it again. The
 // browser sends the file straight to storage through a signed link, as it will on the server.
@@ -14,6 +15,11 @@ const MANUAL = Buffer.concat([
   Buffer.from(`Manual ${suffix}\n`),
   Buffer.from('%%EOF\n'),
 ]);
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.afterAll(async () => {
   await endSessions([[ADMIN, seedPassword('SEED_USER_PASSWORD')]]);

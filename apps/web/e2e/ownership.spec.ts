@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { seedPassword } from './secrets.js';
 import { API_DIR, ORIGIN, endSessions, screenshots, signIn, testEnv } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M2-7 journey: staff transfer a machine to a new owner at a later date; the hourly ownership
 // job runs (the local command, with its time set to just after 00:00 tenant time on that date);
@@ -14,6 +15,11 @@ const ADMIN = 'admin@acme.seed.test';
 const suffix = randomBytes(3).toString('hex').toUpperCase();
 const SERIAL = `OW-${suffix}`;
 const NEW_OWNER = `Godavari Agro ${suffix}`;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.afterAll(async () => {
   await endSessions([[ADMIN, seedPassword('SEED_USER_PASSWORD')]]);

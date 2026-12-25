@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { seedPassword } from './secrets.js';
 import { endSessions, screenshots, signIn } from './support.js';
+import { expectAccessible } from './a11y.js';
 
 // M1-12 journey: the seeded TES admin opens the platform audit, then reads the Acme tenant's
 // audit log with a reason; the Acme tenant admin then sees that read, with the reason, in
@@ -11,6 +12,11 @@ const ADMIN = 'admin@acme.seed.test';
 const TES_ADMIN = 'tes-admin@machinecare.seed.test';
 const TENANT = 'Acme Machines (seed)';
 const reason = `Support case ${randomBytes(3).toString('hex')}`;
+
+// Accessibility (D-087): no serious or critical issue on the page each test ends on.
+test.afterEach(async ({ page }) => {
+  await expectAccessible(page);
+});
 
 test.afterAll(async () => {
   await endSessions([
