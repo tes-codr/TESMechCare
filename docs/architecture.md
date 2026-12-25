@@ -1,6 +1,6 @@
 # MachineCare V1: Architecture
 
-Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-084).
+Approved design (step 2, 15-Dec-2026), based on BRD v1.5 and `docs/decisions.md` (OD-13 to OD-19, D-001 to D-085).
 **Schema:** M1's tables are created by one migration, `20261216120000_m1_platform`, reviewed and approved (D-064). It is frozen since 17-Dec-2026 (D-062): it is never edited, and every schema change, including changes to M1 tables, is a new migration. M2 to M6 tables are approved in principle. Each milestone creates its own migration, and the SQL is shown and approved before it is run.
 
 Contents: 1 Overview · 2 Modules · 3 Database schema · 4 Access rules · 5 API · 6 Background jobs · 7 Files · 8 Security · 9 Deployment and operations · 10 Screens · 11 Trade-offs · 12 Dependencies · 13 Milestone gates
@@ -534,7 +534,7 @@ Tests: first admin; later admin; self-approval refused; inactive approver refuse
 
 ### 9.1 Database bootstrap on premises (D-074)
 
-PostgreSQL 18 is self-managed on the server. The bootstrap is our roles script, `docker/postgres/roles.sql`, run **once per environment** (staging, production) by a PostgreSQL superuser that the app never uses. It is the same script that runs locally; the migrations already run as `mc_owner`, which is not a superuser, locally and in CI, so they need nothing more.
+PostgreSQL 18 is self-managed on the server. The bootstrap is our roles script for servers, `deploy/postgres/roles-server.sql` (M2-13, D-085), run **once per environment** (staging, production) by a PostgreSQL superuser that the app never uses, on the first start of an empty data volume. Its roles and `machinecare` database are the same as in the local `docker/postgres/roles.sql`, without the test and shadow databases; the migrations already run as `mc_owner`, which is not a superuser, locally and in CI, so they need nothing more.
 
 | Step | On the server |
 |---|---|

@@ -1,0 +1,16 @@
+# Never sent to a Docker build (M2-13): secrets, local data and anything rebuilt inside the image.
+.env
+.env.*
+!.env.example
+deploy/.env.server
+docker/seaweedfs/s3.json
+**/node_modules
+**/dist
+**/.vite
+**/test-results
+**/playwright-report
+apps/api/src/generated
+.git
+.claude
+coverage
+*.log

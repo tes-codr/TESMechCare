@@ -2,3 +2,5 @@
 # Shell scripts run inside Linux containers; they must keep LF line endings.
 *.sh text eol=lf
 *.docx binary
+# The server kit is copied into Linux images and read by Linux tools (pgBackRest, Caddy).
+deploy/** text eol=lf
