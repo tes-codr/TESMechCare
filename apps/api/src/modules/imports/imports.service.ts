@@ -51,6 +51,12 @@ interface BatchRow {
   version: number;
 }
 
+/**
+ * The dry run's planning and the commit run in one transaction each (rule 2); 5,000 rows take
+ * longer than Prisma's 5-second default (found by the M2-12 trial), so they get 10 minutes.
+ */
+const BATCH = { timeoutMs: 600_000 };
+
 async function readBatch(tx: Tx, id: string, lock = false): Promise<BatchRow | undefined> {
   // The row lock makes a second commit wait, then see the batch committed.
   if (lock)
@@ -109,36 +115,41 @@ export async function runDryRun(
     if (!(error instanceof ImportFileError)) throw error;
     failure = error.message;
   }
-  await withTenant(app, tenantId, async (tx) => {
-    const locked = await readBatch(tx, batchId, true);
-    if (!locked || locked.status !== 'validating') return;
-    if (failure !== undefined || !file) {
-      await tx.$executeRaw`
+  await withTenant(
+    app,
+    tenantId,
+    async (tx) => {
+      const locked = await readBatch(tx, batchId, true);
+      if (!locked || locked.status !== 'validating') return;
+      if (failure !== undefined || !file) {
+        await tx.$executeRaw`
         UPDATE app.import_batches SET status = 'failed', failed_reason = ${failure ?? 'The file could not be read'},
           updated_at = now(), version = version + 1
         WHERE id = ${batchId}::uuid`;
-      return;
-    }
-    const scope = locked.created_by
-      ? await scopeOfUser(tx, tenantId, locked.created_by)
-      : undefined;
-    if (!scope) {
-      await tx.$executeRaw`
+        return;
+      }
+      const scope = locked.created_by
+        ? await scopeOfUser(tx, tenantId, locked.created_by)
+        : undefined;
+      if (!scope) {
+        await tx.$executeRaw`
         UPDATE app.import_batches SET status = 'failed',
           failed_reason = 'The person who started the import no longer has access',
           updated_at = now(), version = version + 1
         WHERE id = ${batchId}::uuid`;
-      return;
-    }
-    const plan = await planner.plan(tx, scope, locked.kind, file, await dateFormat(tx));
-    await writeErrors(tx, tenantId, batchId, plan.errors);
-    await tx.$executeRaw`
+        return;
+      }
+      const plan = await planner.plan(tx, scope, locked.kind, file, await dateFormat(tx));
+      await writeErrors(tx, tenantId, batchId, plan.errors);
+      await tx.$executeRaw`
       UPDATE app.import_batches SET status = 'dry_run_ready', row_count = ${file.rows.length},
         error_count = ${plan.errors.length},
         summary = ${JSON.stringify({ ...plan.counts, warnings: plan.warnings })}::jsonb,
         updated_at = now(), version = version + 1
       WHERE id = ${batchId}::uuid`;
-  });
+    },
+    BATCH,
+  );
 }
 
 export class ImportsService {
@@ -152,9 +163,16 @@ export class ImportsService {
     return { tenantId: tenantAccess(auth).tenantId, userId: auth.userId, requestId };
   }
 
-  private run<T>(auth: RequestAuth, fn: (tx: Tx, scope: CallerScope) => Promise<T>) {
-    return withTenant(this.options.app, tenantAccess(auth).tenantId, async (tx) =>
-      fn(tx, await callerScope(tx, auth)),
+  private run<T>(
+    auth: RequestAuth,
+    fn: (tx: Tx, scope: CallerScope) => Promise<T>,
+    options?: { timeoutMs: number },
+  ) {
+    return withTenant(
+      this.options.app,
+      tenantAccess(auth).tenantId,
+      async (tx) => fn(tx, await callerScope(tx, auth)),
+      options,
     );
   }
 
@@ -313,42 +331,46 @@ export class ImportsService {
     const file = parseCsv(decodeCsv(bytes));
     let found: RowError[] = [];
     try {
-      return await this.run(auth, async (tx, scope) => {
-        const locked = await this.visible(tx, scope, auth.userId, id, true);
-        if (locked.status !== 'dry_run_ready') {
-          throw new AppError('CONFLICT', 'This import was already committed');
-        }
-        if (locked.version !== version) {
-          throw new AppError('VERSION_CONFLICT', 'This import was changed by someone else', {
-            currentVersion: locked.version,
-          });
-        }
-        const plan = await this.planner.plan(tx, scope, locked.kind, file, await dateFormat(tx));
-        if (plan.errors.length > 0) {
-          found = plan.errors;
-          throw new AppError(
-            'CONFLICT',
-            'The records changed since the dry run; nothing was imported',
-          );
-        }
-        for (const write of plan.writes) await write(tx, actor);
-        await tx.$executeRaw`
+      return await this.run(
+        auth,
+        async (tx, scope) => {
+          const locked = await this.visible(tx, scope, auth.userId, id, true);
+          if (locked.status !== 'dry_run_ready') {
+            throw new AppError('CONFLICT', 'This import was already committed');
+          }
+          if (locked.version !== version) {
+            throw new AppError('VERSION_CONFLICT', 'This import was changed by someone else', {
+              currentVersion: locked.version,
+            });
+          }
+          const plan = await this.planner.plan(tx, scope, locked.kind, file, await dateFormat(tx));
+          if (plan.errors.length > 0) {
+            found = plan.errors;
+            throw new AppError(
+              'CONFLICT',
+              'The records changed since the dry run; nothing was imported',
+            );
+          }
+          for (const write of plan.writes) await write(tx, actor);
+          await tx.$executeRaw`
           UPDATE app.import_batches SET status = 'committed', committed_at = now(),
             summary = ${JSON.stringify({ ...plan.counts, warnings: plan.warnings })}::jsonb,
             updated_at = now(), version = version + 1
           WHERE id = ${id}::uuid`;
-        await this.audit.record(
-          tx,
-          { ...actor, kind: 'user' },
-          {
-            action: 'import.commit',
-            entityType: 'import_batch',
-            entityId: id,
-            after: { kind: locked.kind, ...plan.counts },
-          },
-        );
-        return { id, status: 'committed', counts: plan.counts };
-      });
+          await this.audit.record(
+            tx,
+            { ...actor, kind: 'user' },
+            {
+              action: 'import.commit',
+              entityType: 'import_batch',
+              entityId: id,
+              after: { kind: locked.kind, ...plan.counts },
+            },
+          );
+          return { id, status: 'committed', counts: plan.counts };
+        },
+        BATCH,
+      );
     } catch (error) {
       if (found.length > 0) {
         await withTenant(this.options.app, tenantId, async (tx) => {

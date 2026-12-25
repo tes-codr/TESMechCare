@@ -16,12 +16,17 @@ export async function withTenant<T>(
   app: DbClient,
   tenantId: string,
   fn: (tx: Tx) => Promise<T>,
+  /** Longer than Prisma's 5-second default, only for long batch work such as an import (M2-12). */
+  options?: { timeoutMs: number },
 ): Promise<T> {
   assertUuid(tenantId, 'tenantId');
-  return app.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-    return fn(tx);
-  });
+  return app.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+      return fn(tx);
+    },
+    options && { timeout: options.timeoutMs, maxWait: 10_000 },
+  );
 }
 
 /**
