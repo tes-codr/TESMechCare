@@ -3,9 +3,9 @@ import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthServiceOptions } from '../../common/auth/auth.service.js';
 import { withTenant } from '../../common/db/transactions.js';
 import { AppError } from '../../common/errors/app-error.js';
-import type { TenantSettings } from '../../common/settings/schemas.js';
+import type { TenantSettings } from '@machinecare/shared';
 import type { SettingsService, Versioned } from '../../common/settings/settings.service.js';
-import type { ProfilePatch } from './tenant-schemas.js';
+import type { ProfilePatch } from '@machinecare/shared';
 
 // The tenant admin's own organisation (M1-10, FR-PLT-003, D-047), on mc_app for the session's
 // tenant. A tenant admin may change the company profile and the tenant settings only; status

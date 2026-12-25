@@ -16,9 +16,11 @@ export interface NewMembership {
   tenantId: string;
   displayName: string;
   contactEmail: string;
-  kind: 'staff' | 'distributor';
+  kind: 'staff' | 'distributor' | 'customer';
   /** Required for distributor memberships, absent for staff (table CHECK). */
   distributorId?: string;
+  /** Required for customer memberships (M2-11), absent otherwise (table CHECK). */
+  customerId?: string;
   /** E.164, such as +919876543210. Contact only, never a sign-in name (D-072). */
   contactPhone?: string;
   canApproveEstimates?: boolean;
@@ -34,11 +36,11 @@ export async function insertMembership(tx: Tx, m: NewMembership): Promise<string
   const id = m.id ?? randomUUID();
   await tx.$executeRaw`
     INSERT INTO app.memberships
-      (id, tenant_id, display_name, contact_email, contact_phone, kind, distributor_id,
+      (id, tenant_id, display_name, contact_email, contact_phone, kind, distributor_id, customer_id,
        can_approve_estimates, created_by)
     VALUES
       (${id}::uuid, ${m.tenantId}::uuid, ${m.displayName}, ${normaliseEmail(m.contactEmail)}::app.citext,
-       ${m.contactPhone ?? null}, ${m.kind}, ${m.distributorId ?? null}::uuid,
+       ${m.contactPhone ?? null}, ${m.kind}, ${m.distributorId ?? null}::uuid, ${m.customerId ?? null}::uuid,
        ${m.canApproveEstimates ?? false}::boolean, ${m.createdBy ?? null}::uuid)`;
   return id;
 }
@@ -88,6 +90,22 @@ export async function insertAuthEmail(tx: Tx, e: NewAuthEmail): Promise<void> {
 
 const json = (value: unknown): string | null =>
   value === undefined ? null : JSON.stringify(value);
+
+/**
+ * Inserts the `operating_hours` reading parameter for a new tenant (M2, D-077), the only one
+ * mc_platform may insert (policy). mc_platform may set only some columns, so this leaves the
+ * rest (active, timestamps, version) to the database, as Prisma create() would not.
+ */
+export async function insertOperatingHoursParameter(
+  tx: Tx,
+  tenantId: string,
+  createdBy?: string,
+): Promise<void> {
+  await tx.$executeRaw`
+    INSERT INTO app.reading_parameters (tenant_id, code, name, unit, increasing, created_by)
+    VALUES (${tenantId}::uuid, 'operating_hours', 'Operating hours', 'h', true,
+            ${createdBy ?? null}::uuid)`;
+}
 
 /** Inserts an audit entry stamped with the database time (D-064) and returns its ID. */
 export async function insertAuditEntry(tx: Tx, e: NewAuditEntry): Promise<string> {

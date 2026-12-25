@@ -25,6 +25,8 @@ import { hashPassword } from '../passwords.js';
 import { PasswordVerifier } from '../password-verifier.js';
 import { ConcurrencyGate } from '../concurrency-gate.js';
 import { AuthEmailKeyring, payloadAad } from '../../auth-email/keyring.js';
+import { ObjectStorage, storageConfigFromEnv } from '../../storage/object-storage.js';
+import { FileHost } from '../../storage/testing/file-host.js';
 
 // Test harness for M1-6: the real Nest app with the production pipeline (configureApp), on the
 // test database and local Redis, plus a stand-in breached-password service. Tests act like
@@ -33,6 +35,8 @@ import { AuthEmailKeyring, payloadAad } from '../../auth-email/keyring.js';
 
 export const ORIGIN = 'http://localhost:5173';
 export const REDIS_URL = 'redis://127.0.0.1:63790';
+/** Database tests keep their files apart from the development bucket. */
+export const TEST_BUCKET = 'machinecare-test';
 
 export type Pools = ReturnType<typeof testPools>;
 
@@ -126,6 +130,9 @@ export interface AuthApp {
   verifier: PasswordVerifier;
   breach: BreachStub;
   logs: CollectingLogger;
+  /** Storage with links signed for `fileHost` (the reverse proxy's stand-in). */
+  storage: ObjectStorage;
+  fileHost: FileHost;
   close(): Promise<void>;
 }
 
@@ -150,6 +157,17 @@ export async function startAuthApp(
   redis?.on('error', () => undefined);
   const breach = new BreachStub();
   await breach.start();
+  // Storage: SeaweedFS on its internal address, signed links for a separate file host (M2-5).
+  const storageEnv = storageConfigFromEnv();
+  const fileHost = new FileHost(new URL(storageEnv.endpoint), TEST_BUCKET, ORIGIN);
+  await fileHost.start();
+  const storage = new ObjectStorage({
+    ...storageEnv,
+    bucket: TEST_BUCKET,
+    publicEndpoint: fileHost.url,
+    linkSeconds: 60,
+  });
+  await storage.ensureBucket();
   const verifier = new PasswordVerifier(new ConcurrencyGate(4, 100));
   const keyring = AuthEmailKeyring.parse(`k1:${randomBytes(32).toString('base64')}`);
   const enqueued: string[] = [];
@@ -168,6 +186,7 @@ export async function startAuthApp(
         app: client('app'),
         auth: client('auth'),
         platform: client('platform'),
+        storage,
         config,
         redis,
         pwnedPasswordsUrl: breach.url,
@@ -194,9 +213,12 @@ export async function startAuthApp(
     verifier,
     breach,
     logs,
+    storage,
+    fileHost,
     async close() {
       await app.close();
       await breach.stop();
+      await fileHost.stop();
       redis?.disconnect();
       await Promise.all(clients.map((c) => c.$disconnect()));
     },
@@ -356,7 +378,7 @@ export async function inTenant<T>(
   pools: Pools,
   tenantId: string,
   sql: string,
-  params: unknown[],
+  params: unknown[] = [],
 ): Promise<T[]> {
   const client = await pools.app.connect();
   try {

@@ -5,10 +5,11 @@ import type { RequestAccess } from '../access/require-permission.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { AppConfig } from '../config/app-config.js';
 import type { DbClient } from '../db/prisma.js';
+import type { ObjectStorage } from '../storage/object-storage.js';
 import { withTenant } from '../db/transactions.js';
 import { normaliseEmail } from '../email.js';
 import { AppError } from '../errors/app-error.js';
-import { platformSettingsSchema } from '../settings/schemas.js';
+import { platformSettingsSchema } from '@machinecare/shared';
 import type { AuthEmailKeyring } from '../auth-email/keyring.js';
 import { checkBreachedPassword } from './breach-check.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './passwords.js';
@@ -50,6 +51,8 @@ export interface AuthServiceOptions {
   auth: DbClient;
   /** mc_platform: used only by the platform module's TES admin services. */
   platform: DbClient;
+  /** The storage service (SeaweedFS through standard S3 calls, M2-5). */
+  storage: ObjectStorage;
   config: AppConfig;
   redis: Redis | null;
   pwnedPasswordsUrl: string;
@@ -57,6 +60,8 @@ export interface AuthServiceOptions {
   keyring: AuthEmailKeyring;
   /** Adds a queued email to the auth-email queue after its transaction commits. */
   enqueueAuthEmail?: (outboxId: string) => Promise<void>;
+  /** Queues an import's dry run for the worker after its batch is committed (M2-10). */
+  enqueueImport?: (tenantId: string, batchId: string) => Promise<void>;
   verifier?: PasswordVerifier;
   breachFetch?: typeof fetch;
   breachTimeoutMs?: number;

@@ -6,7 +6,7 @@ import { isUniqueViolation } from '../db/errors.js';
 import type { Tx } from '../db/prisma.js';
 import { normaliseEmail } from '../email.js';
 import { AppError } from '../errors/app-error.js';
-import { platformSettingsSchema } from '../settings/schemas.js';
+import { platformSettingsSchema } from '@machinecare/shared';
 import { type AuthService, type AuthServiceOptions } from './auth.service.js';
 import { checkBreachedPassword } from './breach-check.js';
 import { LinkLimiter } from './link-limiter.js';
@@ -354,6 +354,20 @@ export class AccountLinksService {
       ]);
     }
     if (result === 'unavailable') logger.warn({ event: 'auth.breach_check_unavailable' });
+  }
+
+  /**
+   * For other token lookups (QR labels, M2-9): RATE_LIMITED once this address has used up its
+   * failed-token allowance, the same counter as invitation and reset links.
+   */
+  checkTokenAllowance(ip: string): Promise<void> {
+    return this.assertTokenAllowance(ip);
+  }
+
+  /** Counts one failed token from this address (an unknown, revoked or other tenant's label). */
+  async recordFailedToken(ip: string): Promise<void> {
+    const limits = (await this.platformSettings()).resetRequestLimits;
+    await this.limiterFor(limits).tokenFailed(ip);
   }
 
   private async assertTokenAllowance(ip: string): Promise<void> {

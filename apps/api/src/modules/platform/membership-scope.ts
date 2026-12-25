@@ -1,6 +1,8 @@
-import type { RequestAuth } from '../../common/auth/auth.service.js';
 import type { Tx } from '../../common/db/prisma.js';
+import { type CallerScope, callerScope, tenantAccess } from '../../common/access/scope.js';
 import { AppError } from '../../common/errors/app-error.js';
+
+export { type CallerScope, callerScope, tenantAccess };
 
 // AccessScope for memberships (architecture 4.2, 4.3; M1-11 rule 6): a distributor admin sees
 // and changes only their own distributor's memberships; staff see all of the tenant's. Out of
@@ -17,40 +19,6 @@ export interface TargetMembership {
   kind: 'staff' | 'distributor';
   distributor_id: string | null;
   version: number;
-}
-
-export interface CallerScope {
-  tenantId: string;
-  membershipId: string;
-  roles: readonly string[];
-  kind: 'staff' | 'distributor';
-  /** Set only for a distributor user: every query is limited to it. */
-  distributorId: string | null;
-}
-
-export function tenantAccess(auth: RequestAuth) {
-  if (auth.access?.kind !== 'tenant') {
-    throw new AppError('TENANT_NOT_CHOSEN', 'Choose an organisation first');
-  }
-  return auth.access;
-}
-
-export async function callerScope(tx: Tx, auth: RequestAuth): Promise<CallerScope> {
-  const access = tenantAccess(auth);
-  const rows = await tx.$queryRaw<
-    { kind: 'staff' | 'distributor'; distributor_id: string | null }[]
-  >`
-    SELECT kind, distributor_id::text AS distributor_id
-    FROM app.memberships WHERE id = ${access.membershipId}::uuid`;
-  const caller = rows[0];
-  if (!caller) throw new AppError('TENANT_NOT_CHOSEN', 'Choose an organisation first');
-  return {
-    tenantId: access.tenantId,
-    membershipId: access.membershipId,
-    roles: access.roles,
-    kind: caller.kind,
-    distributorId: caller.kind === 'distributor' ? caller.distributor_id : null,
-  };
 }
 
 export function inScope(scope: CallerScope, target: Pick<TargetMembership, 'distributor_id'>) {

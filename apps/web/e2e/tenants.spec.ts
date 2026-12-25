@@ -60,6 +60,11 @@ test('the TES admin creates a tenant and its first administrator joins through t
   await expect(page.getByRole('alert')).toContainText('Service Management depends on');
 
   await page.goto('/platform/tenants');
+  const searched = page.waitForResponse(
+    (r) => r.url().includes('/api/v1/platform/tenants?') && r.url().includes('search='),
+  );
+  await page.getByLabel('Search').fill(tenantName);
+  await searched;
   await expect(page.locator(`[data-tenant="${tenantName}"]`)).toHaveCount(1);
   await page.goto('/platform/settings');
   await expect(page.getByRole('heading', { level: 1, name: 'Platform settings' })).toBeVisible();

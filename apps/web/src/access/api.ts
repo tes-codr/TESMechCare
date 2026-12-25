@@ -69,7 +69,13 @@ export function describeError(error: unknown): string {
     case 'VERSION_CONFLICT':
       return 'Someone else saved changes here while you were editing. Reload to see them, then make your change again.';
     case 'VALIDATION_FAILED':
-      return 'Some values are not allowed. Check the highlighted fields.';
+      // File checks name the problem in plain words; form checks point to the fields.
+      return Array.isArray(error.details) &&
+        (error.details as { path?: string }[]).some(
+          (d) => d.path === 'file' || d.path === 'size' || d.path === 'filename',
+        )
+        ? error.message
+        : 'Some values are not allowed. Check the highlighted fields.';
     case 'MODULE_NOT_ENTITLED':
       return 'Your organisation does not have this module turned on. Contact TES to turn it on.';
     case 'PERMISSION_DENIED':
@@ -78,6 +84,8 @@ export function describeError(error: unknown): string {
       return 'This item was not found. It may have been removed.';
     case 'TENANT_NOT_CHOSEN':
       return 'Choose an organisation first. If it is no longer listed, it may have been suspended.';
+    case 'UPLOAD_FAILED':
+      return 'The file could not be stored. Try again.';
     case 'CONFLICT':
       // Conflict messages from the API are written for people and name what to do.
       return error.message;

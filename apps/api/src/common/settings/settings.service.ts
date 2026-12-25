@@ -10,7 +10,7 @@ import {
   platformSettingsSchema,
   tenantSettingsPatchSchema,
   tenantSettingsSchema,
-} from './schemas.js';
+} from '@machinecare/shared';
 
 // Reads settings with defaults applied, and updates them with validation, an optimistic
 // version check and an audit entry, all in the caller's transaction. Only values someone has

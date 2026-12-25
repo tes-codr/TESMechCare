@@ -1,6 +1,6 @@
 import type { DbClient, Tx } from '../db/prisma.js';
 import { withSignIn, withTenant } from '../db/transactions.js';
-import { type PlatformSettings, platformSettingsSchema } from '../settings/schemas.js';
+import { type PlatformSettings, platformSettingsSchema } from '@machinecare/shared';
 
 // What a user may do right now, read from the database on every request and at sign-in
 // (rule 4, D-068 7): the user's status, whether they are a TES admin, and their active
@@ -78,6 +78,8 @@ async function read(tx: Tx, userId: string): Promise<UserAccess | undefined> {
     FROM app.memberships m
     JOIN app.tenants t ON t.id = m.tenant_id
     LEFT JOIN app.membership_roles r ON r.membership_id = m.id AND r.tenant_id = m.tenant_id
+    -- Customer memberships sign in with the portal (M5); until then they are never offered.
+    WHERE m.kind <> 'customer'
     GROUP BY m.id, m.tenant_id, t.name, t.status, m.kind, m.display_name
     ORDER BY t.name, m.kind`;
   const settingsRows = await tx.$queryRaw<{ settings: unknown }[]>`

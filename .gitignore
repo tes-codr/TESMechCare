@@ -43,6 +43,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!deploy/.env.server.example
 # Generated from .env by `pnpm setup:local`
 docker/seaweedfs/s3.json
 

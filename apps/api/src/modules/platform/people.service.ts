@@ -22,7 +22,7 @@ import {
   targetInScope,
   tenantAccess,
 } from './membership-scope.js';
-import type { NewPerson, PeopleQuery, PersonPatch } from './people-schemas.js';
+import type { NewPerson, PeopleQuery, PersonPatch } from '@machinecare/shared';
 
 // People in a tenant (M1-11, FR-PLT-002, BRD 5, D-068, D-072): staff and distributor
 // memberships, their roles and status. Rules, numbered as in the M1-11 instructions:
@@ -115,6 +115,7 @@ async function selectPeople(
         WHERE i.membership_id = m.id ORDER BY i.created_at DESC, i.id DESC LIMIT 1
       ) inv ON true
       WHERE (${scope.distributorId}::uuid IS NULL OR m.distributor_id = ${scope.distributorId}::uuid)
+        AND m.kind <> 'customer'
         AND (${filter.id ?? null}::uuid IS NULL OR m.id = ${filter.id ?? null}::uuid)
     )
     SELECT *, count(*) OVER ()::int AS total FROM people

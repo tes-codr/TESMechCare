@@ -1,6 +1,7 @@
 import { Group, SimpleGrid, Stack } from '@mantine/core';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
+import { firstAdminSchema } from '@machinecare/shared';
 import { ApiError, api, describeError } from '../access/api';
 import {
   BodyText,
@@ -12,6 +13,7 @@ import {
   TextAreaField,
   TextField,
 } from '../components';
+import { check } from '../forms/validate';
 import { type ModuleState, type TenantDetail, fieldErrors, when } from './tenants';
 
 // One tenant (TES admin, M1-10): status with a reason (rule 4), modules with their dependency
@@ -177,20 +179,19 @@ function FirstAdminPanel({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const found = {
-      ...(form.name.trim() === '' && { name: 'Enter the person’s name' }),
-      ...(!/^\S+@\S+\.\S+$/.test(form.email.trim()) && { email: 'Enter an email address' }),
+    const body = {
+      name: form.name.trim(),
+      email: form.email.trim(),
+      ...(form.phone.trim() !== '' && { phone: form.phone.trim() }),
     };
-    setErrors(found);
+    // The same schema the API uses (@machinecare/shared).
+    const checked = check(firstAdminSchema, body);
+    setErrors(checked.ok ? {} : checked.errors);
     setMessage(undefined);
-    if (Object.keys(found).length > 0) return;
+    if (!checked.ok) return;
     setBusy(true);
     try {
-      await api('POST', `/platform/tenants/${tenant.id}/first-admin`, {
-        name: form.name.trim(),
-        email: form.email.trim(),
-        ...(form.phone.trim() !== '' && { phone: form.phone.trim() }),
-      });
+      await api('POST', `/platform/tenants/${tenant.id}/first-admin`, body);
       await onChange();
       setMessage({ tone: 'success', text: `Invitation sent to ${form.email.trim()}.` });
     } catch (caught) {

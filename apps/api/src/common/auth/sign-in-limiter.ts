@@ -6,7 +6,7 @@ import {
   type RateLimiterAbstract,
   RateLimiterRes,
 } from 'rate-limiter-flexible';
-import type { PlatformSettings } from '../settings/schemas.js';
+import type { PlatformSettings } from '@machinecare/shared';
 import { normaliseEmail } from '../email.js';
 
 // Sign-in and re-authentication limits (rule 6, architecture 8.2, D-070). Only failed

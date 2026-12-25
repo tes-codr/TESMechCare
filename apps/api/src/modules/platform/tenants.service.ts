@@ -5,19 +5,21 @@ import {
   entitled,
   readCatalogue,
 } from '../../common/access/modules.js';
+import type { TenantsQuery } from '@machinecare/shared';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import { queueAuthEmail } from '../../common/auth-email/outbox.js';
 import type { AuthServiceOptions } from '../../common/auth/auth.service.js';
 import { InvitationSendLimiter } from '../../common/auth/link-limiter.js';
 import { newToken } from '../../common/auth/tokens.js';
 import { isUniqueViolation } from '../../common/db/errors.js';
+import { insertOperatingHoursParameter } from '../../common/db/inserts.js';
 import type { Tx } from '../../common/db/prisma.js';
 import { withPlatformAdmin } from '../../common/db/transactions.js';
 import { normaliseEmail } from '../../common/email.js';
 import { AppError } from '../../common/errors/app-error.js';
-import type { PlatformSettings } from '../../common/settings/schemas.js';
+import type { PlatformSettings } from '@machinecare/shared';
 import type { SettingsService, Versioned } from '../../common/settings/settings.service.js';
-import type { CreateTenant, FirstAdmin } from './tenant-schemas.js';
+import type { CreateTenant, FirstAdmin } from '@machinecare/shared';
 
 // TES admin work on tenants (M1-10, FR-PLT-001, FR-PLT-004, D-047, D-060), on the mc_platform
 // client. app.user_id is the signed-in TES admin, set inside each transaction only
@@ -89,23 +91,38 @@ export class TenantsService {
     this.firstAdminSends = new InvitationSendLimiter(options.redis, options.limiterPrefix);
   }
 
-  list(adminId: string): Promise<TenantSummary[]> {
+  /** One page of tenants, by name; search and status filter on the server (M2-7 fix 2). */
+  list(adminId: string, query: TenantsQuery) {
+    const search = query.search ? `%${query.search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` : null;
+    const status = query.status ?? null;
     return withPlatformAdmin(this.options.platform, adminId, async (tx) => {
       const rows = await tx.$queryRaw<
-        { id: string; name: string; status: string; created_at: Date; modules: string[] }[]
+        {
+          id: string;
+          name: string;
+          status: string;
+          created_at: Date;
+          modules: string[];
+          total: number;
+        }[]
       >`
         SELECT t.id::text AS id, t.name, t.status, t.created_at,
                coalesce(array_agg(m.module_code ORDER BY m.module_code)
-                        FILTER (WHERE m.state = 'active'), '{}') AS modules
+                        FILTER (WHERE m.state = 'active'), '{}') AS modules,
+               count(*) OVER ()::int AS total
         FROM app.tenants t LEFT JOIN app.tenant_modules m ON m.tenant_id = t.id
-        GROUP BY t.id ORDER BY t.name, t.id`;
-      return rows.map((r) => ({
+        WHERE (${search}::text IS NULL OR t.name ILIKE ${search} OR t.legal_name ILIKE ${search})
+          AND (${status}::text IS NULL OR t.status = ${status})
+        GROUP BY t.id ORDER BY lower(t.name), t.id
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`;
+      const items: TenantSummary[] = rows.map((r) => ({
         id: r.id,
         name: r.name,
         status: r.status,
         createdAt: r.created_at,
         activeModules: r.modules,
       }));
+      return { items, total: rows[0]?.total ?? 0, page: query.page, pageSize: query.pageSize };
     });
   }
 
@@ -208,6 +225,11 @@ export class TenantsService {
         }
       }
       await tx.$executeRaw`INSERT INTO app.tenant_settings (tenant_id) VALUES (${input.id}::uuid)`;
+      // M2-3 (D-057): the own-brand manufacturer, named after the tenant, and operating hours.
+      await tx.$executeRaw`
+        INSERT INTO app.manufacturers (tenant_id, name, is_own_brand, created_by)
+        VALUES (${input.id}::uuid, ${input.name}, true, ${adminId}::uuid)`;
+      await insertOperatingHoursParameter(tx, input.id, adminId);
       await tx.$executeRaw`
         INSERT INTO app.tenant_file_controls (tenant_id) VALUES (${input.id}::uuid)`;
       for (const code of V1_MODULES) {

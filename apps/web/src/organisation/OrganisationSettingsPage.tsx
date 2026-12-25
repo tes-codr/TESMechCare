@@ -1,3 +1,5 @@
+import { tenantSettingsPatchSchema } from '@machinecare/shared';
+import { check } from '../forms/validate';
 import { Group, Stack } from '@mantine/core';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, describeError } from '../access/api';
@@ -42,7 +44,8 @@ export function OrganisationSettingsPage() {
     if (!loaded) return;
     const value = Number(days);
     setMessage(undefined);
-    if (!Number.isInteger(value) || value < 1 || value > 14) {
+    // The same schema the API uses (@machinecare/shared), with a plain message.
+    if (!check(tenantSettingsPatchSchema, { invitationLinkDays: value }).ok) {
       setFieldError('Enter a whole number of days from 1 to 14');
       return;
     }

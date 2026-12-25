@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { insertAuditEntry, insertAuthEmail, insertMembership } from './inserts.js';
+import {
+  insertAuditEntry,
+  insertAuthEmail,
+  insertMembership,
+  insertOperatingHoursParameter,
+} from './inserts.js';
 import { testPools } from './testing/test-databases.js';
 
 // D-066: Prisma 7 sends every @default it knows itself (only dbgenerated() defaults are left to
@@ -44,6 +49,13 @@ const EXCEPTIONS: { table: string; column: string; roles: string[]; handledBy: s
     roles: ['mc_app', 'mc_auth', 'mc_platform'],
     handledBy: insertAuthEmail.name,
   })),
+  // M2 (D-077): mc_platform inserts only the operating-hours parameter of a new tenant.
+  ...['active', 'created_at', 'updated_at', 'version'].map((column) => ({
+    table: 'reading_parameters',
+    column,
+    roles: ['mc_platform'],
+    handledBy: insertOperatingHoursParameter.name,
+  })),
 ];
 
 /** Columns with a Prisma-side @default (not dbgenerated) in each model of schema "app". */
@@ -78,6 +90,7 @@ describe('Prisma defaults against INSERT grants (D-066)', () => {
       'insertMembership',
       'insertAuditEntry',
       'insertAuthEmail',
+      'insertOperatingHoursParameter',
     ]);
   });
 

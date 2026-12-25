@@ -11,7 +11,19 @@ import { api } from './access/api';
 import { RequireSession, homeFor, useSession } from './access/session';
 import { AuditLogPage } from './audit/AuditLogPage';
 import { PlatformAuditPage } from './audit/PlatformAuditPage';
+import { CataloguePage } from './catalogue/CataloguePage';
+import { ModelPage } from './catalogue/ModelPage';
 import { AppLayout, BodyText, Button, PageHeader } from './components';
+import { AddCustomerPage } from './customers/AddCustomerPage';
+import { CustomerPage } from './customers/CustomerPage';
+import { CustomersPage } from './customers/CustomersPage';
+import { ImportPage } from './imports/ImportPage';
+import { MachinePage } from './machines/MachinePage';
+import { MachinesPage } from './machines/MachinesPage';
+import { ChangesToReviewPage } from './machines/OwnershipPanels';
+import { PrintLabelsPage, ScannedLabelPage } from './machines/QrPages';
+import { ReadingsToReviewPage } from './machines/ReadingsPanels';
+import { RegisterMachinePage } from './machines/RegisterMachinePage';
 import { CompanyProfilePage } from './organisation/CompanyProfilePage';
 import { ModulesPage } from './organisation/ModulesPage';
 import { OrganisationSettingsPage } from './organisation/OrganisationSettingsPage';
@@ -57,7 +69,26 @@ function SignedInLayout({ children }: { children: ReactNode }) {
         ]
       : [
           { label: 'Home', href: '/' },
+          ...(can('machines.view') && me.modules.includes('REGISTRY')
+            ? [{ label: 'Machines', href: '/machines' }]
+            : []),
+          ...(can('machines.approve') && me.modules.includes('REGISTRY')
+            ? [{ label: 'Approvals', href: '/machines/approvals' }]
+            : []),
+          ...(can('readings.review') && me.modules.includes('REGISTRY')
+            ? [{ label: 'Readings to review', href: '/machines/readings-to-review' }]
+            : []),
+          ...(can('customers.view') && me.modules.includes('CUSTOMER')
+            ? [{ label: 'Customers', href: '/customers' }]
+            : []),
           ...(can('memberships.view') ? [{ label: 'People', href: '/people' }] : []),
+          ...((can('customers.manage') || can('machines.manage')) && me.modules.includes('REGISTRY')
+            ? [{ label: 'Import', href: '/imports' }]
+            : []),
+          // Part of Machine Registry: shown only when that module is on (the API checks too).
+          ...(can('catalogue.view') && me.modules.includes('REGISTRY')
+            ? [{ label: 'Catalogue', href: '/catalogue' }]
+            : []),
           ...(can('distributors.view') ? [{ label: 'Distributors', href: '/distributors' }] : []),
           ...(can('teams.view') ? [{ label: 'Teams', href: '/teams' }] : []),
           ...(can('org_units.view') ? [{ label: 'Org units', href: '/org-units' }] : []),
@@ -80,6 +111,12 @@ function SignedInLayout({ children }: { children: ReactNode }) {
     ...item,
     active:
       item.href === location.pathname ||
+      (item.href === '/catalogue' && location.pathname.startsWith('/catalogue/')) ||
+      (item.href === '/machines' &&
+        /^\/machines\/(new|changes-to-review|labels\/print|[0-9a-f-]{36})$/.test(
+          location.pathname,
+        )) ||
+      (item.href === '/customers' && location.pathname.startsWith('/customers/')) ||
       (item.href === '/people' && /^\/people\/[0-9a-f-]{36}$/.test(location.pathname)) ||
       (item.href === '/platform/tenants' &&
         /^\/platform\/tenants\/[0-9a-f-]{36}$/.test(location.pathname)),
@@ -142,6 +179,8 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+      {/* A scanned QR label (M2-9): public card, or the machine when signed in. */}
+      <Route path="/q/:token" element={<ScannedLabelPage />} />
       <Route path="/choose-organisation" element={signedIn(<ChooseOrganisationPage />, false)} />
       <Route path="/account" element={signedIn(<AccountPage />)} />
       <Route path="/platform/tenants" element={platform(<TenantsPage />)} />
@@ -150,6 +189,19 @@ export function AppRoutes() {
       <Route path="/platform/settings" element={platform(<PlatformSettingsPage />)} />
       <Route path="/platform/audit" element={platform(<PlatformAuditPage />)} />
       <Route path="/audit" element={tenant(<AuditLogPage />)} />
+      <Route path="/customers" element={tenant(<CustomersPage />)} />
+      <Route path="/customers/new" element={tenant(<AddCustomerPage />)} />
+      <Route path="/customers/:id" element={tenant(<CustomerPage />)} />
+      <Route path="/machines" element={tenant(<MachinesPage />)} />
+      <Route path="/machines/approvals" element={tenant(<MachinesPage approvals />)} />
+      <Route path="/machines/new" element={tenant(<RegisterMachinePage />)} />
+      <Route path="/machines/changes-to-review" element={tenant(<ChangesToReviewPage />)} />
+      <Route path="/machines/readings-to-review" element={tenant(<ReadingsToReviewPage />)} />
+      <Route path="/machines/labels/print" element={tenant(<PrintLabelsPage />)} />
+      <Route path="/machines/:id" element={tenant(<MachinePage />)} />
+      <Route path="/imports" element={tenant(<ImportPage />)} />
+      <Route path="/catalogue" element={tenant(<CataloguePage />)} />
+      <Route path="/catalogue/models/:id" element={tenant(<ModelPage />)} />
       <Route path="/people" element={tenant(<PeoplePage />)} />
       <Route path="/people/new" element={tenant(<AddPersonPage />)} />
       <Route path="/people/:id" element={tenant(<PersonPage />)} />

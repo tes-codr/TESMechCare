@@ -1,0 +1,80 @@
+# MachineCare reverse proxy (architecture 9, D-074; M2-13). The only service open to the
+# internet: HTTPS on 443 (80 only redirects). Two host names:
+#   {$APP_HOST}    the web app and its API (/api/* to the api container)
+#   {$FILES_HOST}  SeaweedFS's S3 endpoint, for signed upload and download links only: requests
+#                  without a signature, and bucket listings, are refused (D-074 3).
+# TLS_MODE: an email address for Let's Encrypt certificates when the hosts are public, or
+# `internal` for Caddy's own certificate authority (the local check, or a staging server without
+# public DNS; then install Caddy's root certificate on the test phones).
+{
+	servers {
+		# Only the proxy's own address is trusted for X-Forwarded-For (TRUSTED_PROXIES).
+		trusted_proxies static private_ranges
+	}
+}
+
+(tls_mode) {
+	tls {$TLS_MODE}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{$APP_HOST} {
+	import tls_mode
+	import security_headers
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	# Scanned QR labels are never indexed (M2-9).
+	handle /q/* {
+		header X-Robots-Tag "noindex, nofollow"
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$FILES_HOST} {
+	import tls_mode
+	import security_headers
+
+	# A signed request names one object in the bucket (keys are <tenant>/<random>, so a key may
+	# contain slashes but never ends with one): query-string signatures (the links the API signs)
+	# or an Authorization header (SigV4).
+	@signed_object {
+		path_regexp object ^/{$S3_BUCKET}/.*[^/]$
+		method GET HEAD PUT
+		expression `{query.X-Amz-Signature} != "" || {header.Authorization}.startsWith("AWS4-HMAC-SHA256")`
+	}
+	# The browser's CORS preflight before a signed upload carries no signature; SeaweedFS
+	# answers it for objects in the bucket only.
+	@preflight {
+		path_regexp preflight ^/{$S3_BUCKET}/.*[^/]$
+		method OPTIONS
+	}
+	handle @preflight {
+		reverse_proxy seaweedfs:8333
+	}
+	# The signature covers the host the browser used; Caddy passes that Host header on as it is.
+	handle @signed_object {
+		reverse_proxy seaweedfs:8333
+	}
+	# Everything else: unsigned objects, the bucket itself (listing), other buckets, the root.
+	handle {
+		respond "Forbidden" 403
+	}
+}

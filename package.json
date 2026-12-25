@@ -12,6 +12,7 @@
     "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
     "test": "pnpm -r --workspace-concurrency=1 test",
     "test:db": "pnpm --filter @machinecare/api test:db",
+    "db:reset-test": "node scripts/reset-test-db.mjs",
     "setup:local": "node scripts/setup-local.mjs",
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",

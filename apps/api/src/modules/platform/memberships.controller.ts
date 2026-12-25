@@ -23,7 +23,7 @@ import {
   personPatchSchema,
   reasonSchema,
   rolesSchema,
-} from './people-schemas.js';
+} from '@machinecare/shared';
 import { PeopleService } from './people.service.js';
 
 // Membership endpoints (architecture 5, M1-8, M1-11). The tenant, and for a distributor user

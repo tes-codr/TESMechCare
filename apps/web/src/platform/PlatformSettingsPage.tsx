@@ -1,3 +1,5 @@
+import { platformSettingsPatchSchema } from '@machinecare/shared';
+import { check } from '../forms/validate';
 import { Group, SimpleGrid, Stack } from '@mantine/core';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, describeError } from '../access/api';
@@ -192,6 +194,14 @@ export function PlatformSettingsPage() {
     );
     if (Object.keys(patch).length === 0) {
       setMessage({ tone: 'success', text: 'Nothing changed.' });
+      return;
+    }
+    // Finally the same schema the API uses (@machinecare/shared): for example an idle limit
+    // longer than the session itself.
+    const checked = check(platformSettingsPatchSchema, patch);
+    if (!checked.ok) {
+      setErrors(checked.errors);
+      setMessage({ tone: 'error', text: Object.values(checked.errors).join(' ') });
       return;
     }
     setBusy(true);

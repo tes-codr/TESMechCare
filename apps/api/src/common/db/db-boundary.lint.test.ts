@@ -155,3 +155,28 @@ describe('Prisma insert ban on memberships and audit_log', () => {
     ).toEqual([]);
   });
 });
+
+// M2-1: schemas and lists from @machinecare/shared are never defined a second time in the apps.
+describe('shared schema copy ban', () => {
+  const copyErrors = (code: string, file: string) => ruleErrors('no-restricted-syntax', code, file);
+  const copy = `declare const z: any;
+export const newPersonSchema = z.object({});
+`;
+
+  it.each([
+    'apps/api/src/modules/platform/probe.ts',
+    'apps/api/src/modules/platform/probe.test.ts',
+    'apps/web/src/people/Probe.tsx',
+    'apps/web/src/people/Probe.test.tsx',
+  ])('fails in %s', async (file) => {
+    expect(await copyErrors(copy, file)).toHaveLength(1);
+  });
+
+  it('allows the definition in packages/shared and an import in the apps', async () => {
+    expect(await copyErrors(copy, 'packages/shared/src/probe.ts')).toEqual([]);
+    const use = `import { newPersonSchema } from '@machinecare/shared';
+export const x = newPersonSchema;
+`;
+    expect(await copyErrors(use, 'apps/web/src/people/Probe.tsx')).toEqual([]);
+  });
+});

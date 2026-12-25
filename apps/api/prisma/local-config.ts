@@ -34,7 +34,11 @@ export function prismaConfigFor(database: 'machinecare' | 'machinecare_test') {
     ...(needsDatabase && {
       datasource: {
         url: process.env['DATABASE_OWNER_URL'] ?? localUrl(database),
-        shadowDatabaseUrl: process.env['SHADOW_DATABASE_URL'] ?? localUrl('machinecare_shadow'),
+        // A server sets DATABASE_OWNER_URL only: no shadow database, so `migrate dev` cannot
+        // run there; `migrate deploy` never needs one.
+        shadowDatabaseUrl:
+          process.env['SHADOW_DATABASE_URL'] ??
+          (process.env['DATABASE_OWNER_URL'] ? undefined : localUrl('machinecare_shadow')),
       },
     }),
   });

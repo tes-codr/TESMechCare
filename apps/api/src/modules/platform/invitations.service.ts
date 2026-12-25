@@ -198,6 +198,9 @@ export class InvitationsService {
   ): Promise<TargetMembership> {
     const scope: CallerScope = await callerScope(tx, auth);
     const target = await targetInScope(tx, scope, membershipId, lock);
+    if ((target.kind as string) === 'customer') {
+      throw new AppError('CONFLICT', CUSTOMER_SIGN_IN_LATER);
+    }
     if ((await rolesOf(tx, target.id)).some((role) => !canAssignRole(scope.roles, role))) {
       throw new AppError('PERMISSION_DENIED', 'Permission denied');
     }
@@ -207,3 +210,6 @@ export class InvitationsService {
     return target;
   }
 }
+
+/** M2-11: customer people are registered now; they are invited with the portal (M5). */
+export const CUSTOMER_SIGN_IN_LATER = 'Customer sign-in arrives with the customer portal';

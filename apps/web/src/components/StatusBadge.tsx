@@ -25,6 +25,21 @@ export const STATUSES: Record<string, { label: string; tone: StatusTone }> = {
   suspended: { label: 'Suspended', tone: 'warning' },
   inactive: { label: 'Inactive', tone: 'neutral' },
   deactivated: { label: 'Deactivated', tone: 'neutral' },
+  // Machines (M2-6): approval, then life cycle.
+  pending: { label: 'Waiting for approval', tone: 'warning' },
+  rejected: { label: 'Rejected', tone: 'danger' },
+  registered: { label: 'Registered', tone: 'info' },
+  installed: { label: 'Installed', tone: 'info' },
+  retired: { label: 'Retired', tone: 'neutral' },
+  replaced: { label: 'Replaced', tone: 'neutral' },
+  // Ownership changes (M2-7).
+  change_applied: { label: 'Done', tone: 'success' },
+  change_waiting: { label: 'Waiting', tone: 'info' },
+  change_cancelled: { label: 'Cancelled', tone: 'neutral' },
+  change_needs_review: { label: 'Needs review', tone: 'warning' },
+  // Readings (M2-8).
+  accepted: { label: 'Accepted', tone: 'success' },
+  pending_review: { label: 'Waiting for review', tone: 'warning' },
 };
 
 export function StatusBadge({ status }: { status: string }) {
